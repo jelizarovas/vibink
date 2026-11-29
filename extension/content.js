@@ -140,6 +140,11 @@
     clear: "<path d='m7 8 10 10'/><path d='m17 8-10 10'/><path d='M4 4h16'/>",
     diagnostics: "<path d='M12 4 3.5 19h17Z'/><path d='M12 9v4'/><path d='M12 16h.01'/>",
     capture: "<rect x='4' y='6' width='16' height='13' rx='2'/><path d='m8 6 1-2h6l1 2'/><circle cx='12' cy='12.5' r='3'/>",
+    walkthrough: "<rect x='3' y='4' width='18' height='13' rx='2'/><path d='M8 21h8M12 17v4M12 13V7m-3 3 3-3 3 3'/>",
+    stopSharing: "<rect x='3' y='4' width='18' height='13' rx='2'/><path d='M8 21h8M12 17v4M9 8l6 6m0-6-6 6'/>",
+    recordArea: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><circle cx='12' cy='12' r='4'/>",
+    stopRecording: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><rect x='8' y='8' width='8' height='8' fill='currentColor' stroke='none'/>",
+    recordingReady: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 12l3 3 5-6'/>",
     info: "<circle cx='12' cy='12' r='9'/><path d='M12 11v6'/><path d='M12 7h.01'/>",
     suggest: "<path d='M9 18h6'/><path d='M10 21h4'/><path d='M8.5 15.5A6 6 0 1 1 15.5 15.5L14 17h-4Z'/>",
     css: "<path d='m8 7-4 5 4 5'/><path d='m16 7 4 5-4 5'/><path d='m14 4-4 16'/>",
@@ -576,7 +581,10 @@
     ".vb-toolbar-head .vb-logo{width:24px;height:24px;flex:0 0 24px}",
     ".vb-toolbar .vb-grip{border-top-left-radius:calc(var(--vb-corner) - 1px)}",
     ".vb-toolbar [data-action='close']{border-top-right-radius:calc(var(--vb-corner) - 1px)}",
-    ".vb-toolbar:has(>.vb-panel-note:empty)>[data-action='record-area']{border-radius:0 0 calc(var(--vb-corner) - 1px) calc(var(--vb-corner) - 1px)}",
+    ".vb-toolbar:has(>.vb-panel-note:empty)>.vb-walkthrough-controls>[data-action='walkthrough']{border-bottom-left-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-toolbar:has(>.vb-panel-note:empty)>.vb-walkthrough-controls>[data-action='record-area']{border-bottom-right-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-action[data-action='record-area'][aria-pressed='true']{background:#881337;border-color:#fb7185;color:#fff1f2}",
+    ".vb-action[data-action='record-area'][data-ready='true']{color:#6ee7b7}",
     ".vb-toolbar .vb-tool:focus-visible,.vb-toolbar .vb-action:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}",
     ".vb-toolbar-head,.vb-tool-grid,.vb-action-grid{flex-shrink:0}",
     ".vb-action:disabled{opacity:.4;cursor:default}",
@@ -3616,7 +3624,7 @@
     selectOverlayTool(tool);
   }, true);
 
-  walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, shadow, send, pageState, publishState,
+  walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, shadow, send, pageState, publishState, iconSvg,
     clearMarks: () => { state.contextRevision++; state.sequence++; clearViewportBoundState(); state.request = null; render(); }, selectTool: selectOverlayTool, showToast, isEditable: eventTargetsEditableControl });
 
   globalThis.__VIBINK__ = {

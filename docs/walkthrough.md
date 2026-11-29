@@ -1,5 +1,7 @@
 # Walkthrough intake
 
+The 2.2.1 review build replaces the two text buttons with 24px icons: a monitor and arrow for Walkthrough, and a framed circle for Record area. Both have tooltips, accessible names and keyboard activation. Sharing changes the monitor to a stop control; recording shows a red stop-square control, and a green check means the GIF is ready. Public 2.2.0 downloads still use the text buttons.
+
 Open Vibink on the intended tab, choose **Walkthrough**, read the local evidence notice, then choose **Start sharing**. **Stop sharing** stays visible in the toolbar. Codex can request fresh still views with `vibink_get_view` as needed. Sharing has no two-minute interruption; it lasts until stopped, the overlay closes, the document navigates/reloads, or the paired session expires (eight hours). SPA navigation keeps sharing while invalidating spatial context. Switching tabs prevents capture of the wrong tab. Capture remains a separate one-frame action with its original two-minute retention.
 
 Narrate each issue in Codex. Select a component or drag an area, add marks, and describe the concern and desired result. Ask Codex to record it. `vibink_record_issue` checks the exact selection sequence, retrieves a fresh screenshot, saves the issue, and only then asks the browser to clear those exact marks. A failed save preserves marks. An idempotent retry with the same issue ID returns the saved record without clearing newer work. Recording an issue means intake is complete, not implementation.

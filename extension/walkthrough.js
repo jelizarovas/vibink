@@ -1,6 +1,6 @@
 (() => {
   if (globalThis.__VIBINK_WALKTHROUGH__) return;
-  function create({ state, toolbar, shadow, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable }) {
+  function create({ state, toolbar, shadow, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable, iconSvg }) {
     let session = null, recording = false, gif = null, busy = false, lastCommand = null, pointer = null;
     let startPromise = null, heartbeat = null, keyDown = null, lastPointerAt = 0, invalidation = 0;
     let recordingArea = null;
@@ -20,13 +20,19 @@
     const cancel = button("Cancel", "Cancel walkthrough sharing"); cancel.dataset.walkthrough = "cancel";
     panel.append(copy, shortcutLabel, start, cancel); shadow.append(panel);
     const status = document.createElement("p"); status.className = "vb-panel-note"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-    toolbar.append(shareButton, recordButton, status);
+    const controls = document.createElement("div"); controls.className = "vb-action-grid vb-walkthrough-controls";
+    controls.append(shareButton, recordButton); toolbar.append(controls, status);
     function refresh() {
-      shareButton.textContent = session ? "Stop sharing" : "Walkthrough";
+      shareButton.innerHTML = iconSvg(session ? "stopSharing" : "walkthrough");
       shareButton.setAttribute("aria-pressed", String(Boolean(session)));
       shareButton.setAttribute("aria-label", session ? "Stop walkthrough visual sharing" : "Start walkthrough visual sharing");
-      recordButton.textContent = recording ? "Stop GIF" : gif ? "Replace GIF" : "Record area";
+      shareButton.title = session ? "Stop walkthrough visual sharing" : "Walkthrough: share fresh views and save issues locally";
+      recordButton.innerHTML = iconSvg(recording ? "stopRecording" : gif ? "recordingReady" : "recordArea");
       recordButton.setAttribute("aria-pressed", String(recording));
+      recordButton.dataset.ready = String(Boolean(gif) && !recording);
+      const recordLabel = recording ? "Stop GIF recording" : gif ? "Replace selected-area GIF" : "Record selected area as a looping GIF";
+      recordButton.setAttribute("aria-label", recordLabel);
+      recordButton.title = `${recordLabel} (tap ~ to toggle; hold ~ then release to stop)`;
       status.textContent = session ? recording ? "Sharing · GIF recording · 10s max" : gif ? "Sharing · GIF ready for next issue" : "Sharing · intake only · ~ tap/hold" : "";
     }
     const recordMessage = (action, extra = {}) => send({ type: "VIBINK_RECORDING", action, pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch, ...extra });

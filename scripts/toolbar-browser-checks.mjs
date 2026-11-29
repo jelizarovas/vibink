@@ -83,7 +83,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
       });
       const hoverLabel = `${name}/${value}: ${JSON.stringify(hover)}`;
       const outerRadius = touch ? 15 : 11;
-      assert.deepEqual(hover.radii, value === "close" ? [0, outerRadius, 0, 0] : value === "record-area" ? [0, 0, outerRadius, outerRadius] : [0, 0, 0, 0], hoverLabel);
+      assert.deepEqual(hover.radii, value === "close" ? [0, outerRadius, 0, 0] : value === "record-area" ? [0, 0, 0, outerRadius] : [0, 0, 0, 0], hoverLabel);
       assert.equal(hover.hovered, true, hoverLabel); assert.equal(hover.cornersHit, true, hoverLabel);
       if (!touch) assert.equal(hover.background, "rgb(42, 42, 48)", `${name}: hover must fill button corners`);
     }

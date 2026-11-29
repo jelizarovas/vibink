@@ -4,11 +4,34 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parseRecording } from "../bridge/evidence-store.mjs";
 
-export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts }) {
+export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode }) {
+  async function inspect(attribute, value, fn) {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+    const node = findNode(root, attribute, value); assert.ok(node, `Missing ${attribute}=${value}`);
+    const { object } = await cdp.send("DOM.resolveNode", { nodeId: node.nodeId });
+    const result = await cdp.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: fn.toString(), returnByValue: true });
+    assert.ok(!result.exceptionDetails, JSON.stringify(result.exceptionDetails)); return result.result.value;
+  }
+  const iconState = async () => inspect("class", "vb-action-grid vb-walkthrough-controls", function () { return [...this.children].map((button) => {
+    const icon = button.querySelector("svg"); const rect = icon?.getBoundingClientRect();
+    return { label: button.getAttribute("aria-label"), title: button.title, pressed: button.getAttribute("aria-pressed"),
+      ready: button.dataset.ready, width: rect?.width, height: rect?.height, text: button.textContent.trim(),
+      path: icon?.innerHTML, color: getComputedStyle(button).backgroundColor };
+  }); });
+  const idleIcons = await iconState();
+  assert.equal(idleIcons.length, 2);
+  for (const icon of idleIcons) { assert.equal(icon.width, 24); assert.equal(icon.height, 24); assert.equal(icon.text, ""); assert.ok(icon.label && icon.title); }
+  await inspect("data-action", "walkthrough", function () { this.focus(); }); await page.keyboard.press("Enter");
+  assert.equal(await inspect("aria-label", "Walkthrough sharing consent", function () { return !this.hidden; }), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await inspect("aria-label", "Walkthrough sharing consent", function () { return !this.hidden; }), false);
   await assert.rejects(tool("vibink_get_view"), /Walkthrough/);
   await clickShadow(page, cdp, "data-action", "walkthrough");
   await clickShadow(page, cdp, "data-walkthrough", "start");
   await eventually(snapshot, (state) => Boolean(state.browser.walkthrough), "walkthrough consent");
+  const sharingIcons = await iconState();
+  assert.equal(sharingIcons[0].pressed, "true"); assert.notEqual(sharingIcons[0].path, idleIcons[0].path);
+  assert.match(sharingIcons[0].title, /Stop walkthrough/);
   const view = await tool("vibink_get_view");
   assert.equal(view.route, "/");
   report.checks.push("Fresh screenshot retrieved through the real capture API after one walkthrough consent.");
@@ -27,12 +50,20 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   });
   await page.keyboard.press("~");
   await eventually(snapshot, (state) => state.browser.walkthrough?.recording, "tap starts actual tab stream");
+  const recordingIcons = await iconState();
+  assert.equal(recordingIcons[1].pressed, "true"); assert.match(recordingIcons[1].label, /Stop GIF/);
+  assert.notEqual(recordingIcons[1].path, idleIcons[1].path); assert.notEqual(recordingIcons[1].color, idleIcons[1].color);
+  await page.screenshot({ path: join(artifacts, "walkthrough-recording.png") });
   await page.mouse.move(300, 260);
   await new Promise((resolve) => setTimeout(resolve, 650));
   await page.mouse.move(420, 300);
   await new Promise((resolve) => setTimeout(resolve, 650));
   await page.keyboard.press("~");
   await eventually(snapshot, (state) => state.browser.walkthrough?.hasRecording && !state.browser.walkthrough.recording, "tap stops GIF");
+  const readyIcons = await iconState();
+  assert.equal(readyIcons[1].pressed, "false"); assert.equal(readyIcons[1].ready, "true"); assert.match(readyIcons[1].label, /Replace/);
+  assert.notEqual(readyIcons[1].path, recordingIcons[1].path);
+  await page.screenshot({ path: join(artifacts, "walkthrough-ready.png") });
   await clickShadow(page, cdp, "data-tool", "pen");
   await page.mouse.move(160, 200); await page.mouse.down(); await page.mouse.move(220, 220); await page.mouse.up();
   const stopped = await eventually(snapshot, (state) => state.browser.annotations.length === 1 && !state.browser.drawing, "issue annotation");
@@ -85,6 +116,12 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   await new Promise((resolve) => setTimeout(resolve, 700)); await focusPage.close(); await page.bringToFront();
   await eventually(snapshot, (state) => !state.browser.walkthrough?.recording, "focus loss stops recording");
   report.checks.push("Backtick also activates recording; actual focus/tab loss stopped it without a stuck key.");
+  await inspect("data-action", "record-area", function () { this.focus(); }); await page.keyboard.press("Space");
+  await eventually(snapshot, (state) => state.browser.walkthrough?.recording, "icon Space starts recording");
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  await page.keyboard.press("Enter");
+  await eventually(snapshot, (state) => state.browser.walkthrough?.hasRecording && !state.browser.walkthrough.recording, "icon Enter stops recording");
+  report.checks.push("Both walkthrough controls render 24px icons with state-specific names/tooltips; sharing, recording and ready states are distinct. Enter/Space activate the controls.");
   if (process.env.VIBINK_LONG_WALKTHROUGH_CHECK === "1") {
     await new Promise((resolve) => setTimeout(resolve, 122000));
     assert.ok((await tool("vibink_get_view")).capturedAt);

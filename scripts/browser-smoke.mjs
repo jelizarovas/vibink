@@ -208,7 +208,7 @@ try {
   assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
   await eventually(snapshot, (state) => state.browser.enabled && state.browser.annotations.length === 0, "fresh fixture after toolbar checks");
   if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
-    await runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts });
+    await runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode });
     await page.reload();
     assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
     await eventually(snapshot, (state) => state.browser.enabled && state.browser.target === null, "fresh fixture for regression checks");
