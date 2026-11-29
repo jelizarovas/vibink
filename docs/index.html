@@ -6,7 +6,7 @@
   <meta name="description" content="Download Vibink 2.2.0. Share browser context with Codex, collect private issue evidence, and record selected-area looping GIFs.">
   <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=2.2.0-columns-1">
 </head>
 <body>
   <main>
@@ -17,35 +17,48 @@
     <div class="workspace">
       <section class="download-panel" aria-labelledby="release-title">
         <p class="version">Vibink 2.2.0</p>
-        <h1 id="release-title">Show Codex<br>what you mean.</h1>
-        <p class="intro">Point, draw, collect issues. Keep the browser context alongside your native Codex conversation.</p>
+        <h1 id="release-title">Point at the page.<br>Change the real code.</h1>
+        <p class="intro">Give Codex the context that is awkward to describe: the component you selected, the area you circled, and the change you want.</p>
         <div class="download-actions">
           <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a>
           <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a>
         </div>
         <p class="requirements">Unpacked extension · Chrome 116+<br>Local bridge · Node.js 22 · Codex<br>No Chrome Web Store installation.</p>
-        <p class="update"><strong>Updating?</strong> Replace files in your installed folder, reload Vibink at <code>chrome://extensions</code>, then refresh the app tab. Update the bridge checkout and start a new Codex chat to load its new tools.</p>
+        <div class="agent-actions">
+          <button type="button" command="--copy" commandfor="agent-instructions">Copy instructions for your agent</button>
+          <span id="copy-status" role="status" aria-live="polite"></span>
+        </div>
+        <details id="agent-details"><summary>View agent instructions</summary><textarea id="agent-instructions" readonly aria-label="Agent setup instructions" rows="9">Help me install or update Vibink 2.2.0 from https://github.com/jelizarovas/vibink.
+Read the repository's AGENTS.md, README.md and docs/setup.md before making changes. Use the published extension ZIP and verify its SHA-256: https://github.com/jelizarovas/vibink/releases/tag/v2.2.0.
+Guide me through loading or reloading the unpacked extension at chrome://extensions and obtaining its Extension ID. Check Node.js 22 and the local bridge checkout. Preview scripts/register-global-mcp.ps1 with my actual Extension ID and -WhatIf before registration; preserve existing registered IDs, keep loopback by default, and do not stop other chats' bridges.
+Install the optional workflow skill with:
+$skill-installer Install the skill from https://github.com/jelizarovas/vibink/tree/main/plugins/vibink/skills/vibink
+Explain any required Codex restart, then use vibink_connection_info in the intended fresh chat to give me its exact bridge URL and current six-digit PIN. Never invent a PIN or infer one from documentation.
+For a walkthrough, help me enable sharing, record each issue with private evidence, and clear marks only after saving. Source implementation and publishing evidence remain separate requests.</textarea></details>
+        <p class="update"><strong>Updating?</strong> Reload the replaced extension folder and refresh the app tab. Update the bridge checkout, then start a fresh Codex chat.</p>
       </section>
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Get connected</h2>
+
         <ol>
-          <li><div><h3>Load the extension</h3><p>Extract the ZIP. Open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the extracted folder.</p></div></li>
-          <li><div><h3>Set up the local bridge</h3><p>Clone the repository and register its MCP bridge with Codex using your extension ID. The ZIP contains only the extension.</p><a class="inline-action" href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open bridge setup</a></div></li>
-          <li><div><h3>Pair with your Codex chat</h3><p>Ask Codex to <strong>connect Vibink</strong>. Click Vibink in Chrome and enter that chat's bridge URL and six-digit PIN. Existing bridges stay running.</p></div></li>
+          <li><div><h3>Load the extension</h3><p>Extract the ZIP. At <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder.</p></div></li>
+          <li><div><h3>Set up the local bridge</h3><p>Clone the repository. Register its MCP bridge with your extension ID using the setup command.</p><a class="inline-action" href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open bridge setup</a></div></li>
+          <li><div><h3>Pair with your Codex chat</h3><p>Ask Codex to <strong>connect Vibink</strong>. Enter its current bridge URL and six-digit PIN in the extension popup.</p></div></li>
         </ol>
-        <p class="settings"><strong>Connection &amp; version:</strong> open Vibink's extension popup for pairing and About. Use the page toolbar's <strong>Info</strong> control for request and review actions.</p>
+        <p class="settings"><strong>Settings:</strong> the extension popup has connection and About. The page toolbar's <strong>Info</strong> control has requests and review.</p>
       </section>
-    </div>
     <section class="walkthrough" aria-labelledby="walkthrough-title">
       <div class="section-heading"><h2 id="walkthrough-title">Walk through now. Fix later.</h2><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Full walkthrough guide</a></div>
       <div class="walkthrough-steps">
-        <p><strong>Share once.</strong> Choose Walkthrough → Start sharing. Codex can retrieve fresh views until you stop. Reloading or closing the overlay stops sharing.</p>
-        <p><strong>Record each issue.</strong> Select, mark and describe it. Ask Codex to save the evidence; marks clear only after a successful save. Nothing is auto-published.</p>
-        <p><strong>Show the motion.</strong> Select an area, then Record area. Tap tilde to toggle, or hold and release. Looping GIFs: 10 seconds, 8 fps, 384 × 216, synthetic pointer.</p>
+        <p><strong>Share once.</strong> Choose Walkthrough → Start sharing for fresh views on demand. Stop anytime; reloading or closing the overlay ends sharing.</p>
+        <p><strong>Record each issue.</strong> Select, mark and describe the issue. Ask Codex to save it. Marks clear only after a successful save; evidence stays private.</p>
+        <p><strong>Show the motion.</strong> Select an area → Record area. Tap tilde to toggle, or hold and release. Looping GIFs: 10 seconds, 8 fps, 384 × 216, synthetic pointer.</p>
       </div>
-      <p class="limits">Save before scrolling or navigating. No audio or full DOM, console or network history. Avoid sensitive screens; custom cursors and iframe pointer motion have limits.</p>
+      <p class="limits">Save before scrolling or navigating. No audio or full DOM, console or network history. Avoid sensitive screens; see the guide for pointer limits.</p>
     </section>
+    </div>
     <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a><a href="https://github.com/jelizarovas/vibink#toolbar-changes-in-220">Toolbar changes</a></nav></footer>
   </main>
+  <script src="site.js?v=2.2.0-columns-1" defer></script>
 </body>
 </html>
