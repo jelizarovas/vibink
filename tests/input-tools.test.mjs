@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { sanitizeHandwritingDraftForBridge } from "../bridge/vibink-bridge.mjs";
+import vm from "node:vm";
+import { sanitizeAnnotationForBridge, sanitizeHandwritingDraftForBridge } from "../bridge/vibink-bridge.mjs";
 
 const content = await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 
@@ -21,11 +22,27 @@ test("Ruler reports CSS pixels, rem, and target-relative em without claiming phy
   assert.match(ruler, /Math\.hypot\(end\.x - start\.x, end\.y - start\.y\)/);
   assert.match(ruler, /getComputedStyle\(document\.documentElement\)\.fontSize/);
   assert.match(ruler, /getComputedStyle\(state\.selectedElement\)\.fontSize/);
-  assert.match(ruler, /for \(let offset = 5; offset < distance/);
-  assert.match(ruler, /offset % 10 === 0/);
+  assert.match(ruler, /const spacing = rulerTickSpacing\(distance\)/);
+  assert.match(ruler, /index % 5 === 0/);
   assert.match(ruler, /em n\/a/);
   assert.match(serialization, /annotation\.type === "ruler"/);
   assert.doesNotMatch(ruler, /devicePixelRatio|dpi|physical/i);
+});
+
+test("ruler ticks stay sparse for short, diagonal, and long CSS-pixel spans", () => {
+  const spacing = vm.runInNewContext(`(${between("function rulerTickSpacing", "function rulerLabelLayout")})`);
+  for (const distance of [1, 10, 40, 264.1, 636.5, 894.7, 1920, 5000, 100000]) {
+    const step = spacing(distance);
+    assert.ok(step >= 16);
+    assert.ok(Math.floor(distance / step) <= 40);
+  }
+});
+
+test("rounded rectangle intent survives sanitization with bounded radius", () => {
+  const rectangle = { type: "rectangle", x: .1, y: .2, x2: .5, y2: .6, cornerRadius: 16 };
+  assert.equal(sanitizeAnnotationForBridge(rectangle).cornerRadius, 16);
+  assert.equal(sanitizeAnnotationForBridge({ ...rectangle, cornerRadius: 999 }).cornerRadius, 64);
+  assert.equal(sanitizeAnnotationForBridge({ ...rectangle, type: "circle" }).cornerRadius, undefined);
 });
 
 test("pen, mouse, and touch keep separate tools with a compatibility-mouse window and rAF strokes", () => {
@@ -99,25 +116,9 @@ test("component and area selection toggle off without clearing annotations and u
   assert.match(content, /selectionDashOffset = \(selectionDashOffset - 1\) % 20/);
 });
 
-test("handwriting fallback is explicit, local, field-scoped, and never sends transcription text", () => {
-  const eligibility = between("function isEligibleHandwritingElement", "function likelyTargetsInArea");
-  const application = between("function applyHandwritingDraft", "function likelyTargetsInArea");
-  const pageState = between("function pageState", "async function publishState");
-
-  assert.match(content, /handwriting: \{ label: "Write into selected safe text field", shortLabel: "Write"/);
-  assert.match(eligibility, /HTMLTextAreaElement/);
-  assert.match(eligibility, /\["text", "search"\]/);
-  assert.match(eligibility, /password\|passcode\|secret\|token/);
-  assert.match(content, /No local handwriting engine is installed/);
-  assert.match(application, /Object\.getOwnPropertyDescriptor\(prototype, "value"\)\?\.set/);
-  assert.match(application, /element\.setRangeText\(text, 1_000_000_000/);
-  assert.match(application, /new InputEvent\("input"/);
-  assert.match(application, /new Event\("change"/);
-  assert.match(application, /state\.annotations = state\.annotations\.filter/);
-  assert.match(application, /Your ink is unchanged/);
-  assert.match(pageState, /recognition: "local-engine-unavailable"/);
-  assert.match(pageState, /filter\(\(annotation\) => annotation\.type !== "handwriting"\)/);
-  assert.doesNotMatch(pageState, /handwritingText\.value|transcription|text:/);
+test("Write is retired while legacy handwriting metadata still excludes transcription", () => {
+  assert.doesNotMatch(content, /handwriting: \{|w: "handwriting"|function applyHandwritingDraft|data-handwriting-panel/);
+  assert.match(content, /text: \{ label: "Add text note"/);
 
   const safe = sanitizeHandwritingDraftForBridge({
     draftId: "handwriting-safe",

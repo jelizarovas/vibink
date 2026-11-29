@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runWalkthroughChecks } from "./walkthrough-browser-checks.mjs";
+import { runToolbarChecks } from "./toolbar-browser-checks.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE || "", ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
@@ -120,6 +121,7 @@ async function shadowCenter(cdp, attribute, value) {
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
   const node = findNode(root, attribute, value);
   assert.ok(node, `Missing extension control ${attribute}=${value}`);
+  await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: node.nodeId });
   const { model } = await cdp.send("DOM.getBoxModel", { nodeId: node.nodeId });
   const quad = model.border;
   return { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4 };
@@ -195,6 +197,16 @@ try {
   await eventually(snapshot, (state) => state.bridge.browserConnections === 1 && state.browser.viewport?.width > 0, "authenticated HTTP injection");
   report.checks.push("Real extension source injected into the HTTP fixture and published authenticated viewport context.");
   const cdp = await context.newCDPSession(page);
+  const setZoom = (factor) => worker.evaluate(async ({ url, factor }) => {
+    const tabs = await chrome.tabs.query({});
+    const tab = tabs.find((item) => item.url === url);
+    if (!tab) throw new Error("Fixture tab not found for zoom check.");
+    await chrome.tabs.setZoom(tab.id, factor);
+  }, { url: page.url(), factor });
+  await runToolbarChecks({ page, cdp, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom });
+  await page.reload();
+  assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+  await eventually(snapshot, (state) => state.browser.enabled && state.browser.annotations.length === 0, "fresh fixture after toolbar checks");
   if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
     await runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts });
     await page.reload();

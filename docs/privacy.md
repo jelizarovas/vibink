@@ -9,7 +9,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 - No voice capture, proxy, transcript, or recording. Voice stays native to Codex.
 - No durable storage of page-derived data outside the explicit walkthrough issue-evidence exception described below. Diagnostics and voice are never saved; structured form values are never read. Images still require an owner sensitivity check.
 - No automatic persistence of page state, captures, voice or transcripts, selections, annotations, or diagnostics into the repository brain.
-- No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context. An explicit local Write confirmation may write owner-reviewed text to the exact selected eligible field without sending that text to the bridge.
+- No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context.
 - Clicking the capture control is explicit consent for one current-visible-tab screenshot; there is no second prompt. Diagnostics requires a separate session opt-in.
 - Durable brain entries are limited to append-only, owner-confirmed, non-PII reusable learnings in the installed Vibink repository; Vibink never chooses an arbitrary target repository.
 
@@ -23,7 +23,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 | Area selection | Select drag/marquee | Bounded normalized geometry and at most 12 minimal candidates | Local bridge; Codex only when explicitly read |
 | CSS draft proposal | Owner explicitly sends a local preview | Bounded property deltas in current session | Paired task only; no source mutation |
 | Live CSS draft | Owner adjusts the CSS panel | Same bounded deltas, previewing until Send | Paired task only; no source mutation |
-| Handwriting draft metadata | Owner uses Write in an eligible selected field | Target, mode, status, and stroke count only | Local bridge; transcription text excluded |
+| Legacy handwriting metadata | Older compatible extension only; Write is retired from the current extension | Target, mode, status, and stroke count only | Local bridge; transcription text excluded |
 | Screenshot | Capture click, or owner-enabled Walkthrough | One-shot capture expires; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
 | Diagnostics | Separate diagnostics opt-in | Bounded current session | Codex only when explicitly retrieved |
 | Pairing/session credentials | During an active local session | Session-scoped memory only | Extension and local bridge |

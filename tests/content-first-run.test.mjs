@@ -23,7 +23,7 @@ test("the in-page toolbar explains hide, disconnect, and Surface Hub recovery", 
   assert.match(content, /if \(!overlayIsVisible\(\)\) \{\s+await applyEnabled\(false\);\s+throw new Error/);
 
   assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)/);
-  assert.match(content, /\.vb-toolbar\{[^}]*width:112px[^}]*flex-direction:column/);
+  assert.match(content, /\.vb-toolbar\{[^}]*width:128px[^}]*flex-direction:column/);
   assert.match(content, /\.vb-tool-grid,\.vb-action-grid\{display:grid;grid-template-columns:repeat\(2/);
   assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)[\s\S]*\.vb-tool,\.vb-action\{min-height:64px/);
   assert.match(content, /\.vb-control-label\{[^}]*font:700 8px/);

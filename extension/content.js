@@ -21,10 +21,9 @@
     pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "P" },
     highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "Shift+P" },
     arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "A" },
-    rectangle: { label: "Draw rectangle", shortLabel: "Shape", icon: "rectangle", shortcut: "S" },
+    rectangle: { label: "Draw shape; click again for shape options", shortLabel: "Shape", icon: "rectangle", shortcut: "S" },
     ellipse: { label: "Draw circle or ellipse", shortLabel: "Circle", icon: "ellipse", shortcut: "O" },
     text: { label: "Add text note", shortLabel: "Text", icon: "text", shortcut: "T" },
-    handwriting: { label: "Write into selected safe text field", shortLabel: "Write", icon: "handwriting", shortcut: "W" },
     ruler: { label: "Measure CSS-pixel distance", shortLabel: "Ruler", icon: "ruler", shortcut: "R" },
     eraser: { label: "Erase my annotations", shortLabel: "Eraser", icon: "eraser", shortcut: "E" },
   };
@@ -36,7 +35,6 @@
     s: "rectangle",
     o: "ellipse",
     t: "text",
-    w: "handwriting",
     r: "ruler",
     e: "eraser",
   };
@@ -48,7 +46,7 @@
   const MAX_AREA_TARGETS = 12;
   const SELECT_DRAG_THRESHOLD_PX = 8;
   const ASSISTANT_COLORS = ["#2dd4bf", "#38bdf8", "#a78bfa", "#fbbf24", "#fb7185", "#84cc16"];
-  const DRAWING_TOOLS = new Set(["pen", "highlighter", "arrow", "rectangle", "ellipse", "text", "handwriting", "ruler", "eraser"]);
+  const DRAWING_TOOLS = new Set(["pen", "highlighter", "arrow", "rectangle", "ellipse", "text", "ruler", "eraser"]);
   const STYLUS_TOOLS = new Set(["select", ...DRAWING_TOOLS]);
   const PEN_MOUSE_COMPATIBILITY_WINDOW_MS = 900;
   const MIN_POINT_DISTANCE_PX = 0.75;
@@ -116,7 +114,6 @@
     proposalResponse: null,
     cssDraftProposal: null,
     cssDraft: null,
-    handwritingDraft: null,
     sequence: 1,
     contextRevision: 0,
     bridgeConnected: false,
@@ -136,7 +133,6 @@
     rectangle: "<rect x='4' y='5' width='16' height='14' rx='2'/>",
     ellipse: "<ellipse cx='12' cy='12' rx='8' ry='6.5'/>",
     text: "<path d='M5 6h14'/><path d='M12 6v13'/><path d='M8 19h8'/>",
-    handwriting: "<path d='M4 17c3-7 5-9 6-7 .6 1.2-2 5-1 6 1.3 1.2 4-5 5-4 .6.6-1.2 3 .2 3 1.1 0 2.4-2.2 3-1.5.8.9-.2 2.5 2.8 2.5'/><path d='M4 20h16'/>",
     ruler: "<path d='m5 17 12-12 3 3L8 20Z'/><path d='m13 7 2 2'/><path d='m10 10 2 2'/><path d='m7 13 2 2'/>",
     undo: "<path d='M9 7 5 11l4 4'/><path d='M6 11h7a5 5 0 0 1 5 5v1'/>",
     redo: "<path d='M15 7 19 11l-4 4'/><path d='M18 11H11a5 5 0 0 0-5 5v1'/>",
@@ -550,10 +546,10 @@
     ".vb-proposal-action[data-decision='rejected']{border-color:#fb7185;background:#4c0519}",
     ".vb-proposal-resize{position:absolute;right:-7px;bottom:-7px;display:grid;place-items:center;width:34px;height:34px;border:2px solid #111113;border-radius:9px;background:var(--proposal-color,#a78bfa);color:#111113;cursor:nwse-resize;pointer-events:auto;touch-action:none}",
     "@keyframes vb-proposal-pulse{0%,100%{filter:saturate(.9);opacity:.82}50%{filter:saturate(1.25);opacity:1}}",
-    ".vb-toolbar{position:fixed;top:14px;right:14px;z-index:4;width:112px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(17,17,19,.95);box-shadow:0 18px 48px rgba(0,0,0,.34);backdrop-filter:blur(18px);overflow:auto;overscroll-behavior:contain;user-select:none}",
+    ".vb-toolbar{position:fixed;top:14px;right:14px;z-index:4;width:128px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(17,17,19,.95);box-shadow:0 18px 48px rgba(0,0,0,.34);backdrop-filter:blur(18px);overflow:auto;overscroll-behavior:contain;user-select:none}",
     ".vb-toolbar[data-temporary-select='true']{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.24),0 18px 48px rgba(0,0,0,.34)}",
     ".vb-toolbar-head{display:grid;grid-template-columns:1fr 36px 36px;gap:2px;padding:3px;border-bottom:1px solid #34343a}",
-    ".vb-grip{position:relative;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;height:36px;border-radius:7px;background:#222228;cursor:grab;touch-action:none}",
+    ".vb-grip{position:relative;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;height:44px;border-radius:7px;background:#222228;cursor:grab;touch-action:none}",
     ".vb-grip:active{cursor:grabbing}",
     ".vb-logo{display:block;width:22px;height:22px;border-radius:6px}",
     ".vb-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:99px;background:#52525b;box-shadow:0 0 0 2px rgba(82,82,91,.2)}",
@@ -564,7 +560,7 @@
     ".vb-pen-cursor .vb-icon{display:none}",
     ".vb-tool-grid,.vb-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;padding:3px}",
     ".vb-action-grid{border-top:1px solid #34343a}",
-    ".vb-tool,.vb-action{position:relative;display:flex;min-width:0;min-height:36px;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;border:1px solid transparent;border-radius:7px;background:transparent;color:#d4d4d8;cursor:pointer;touch-action:manipulation}",
+    ".vb-tool,.vb-action{position:relative;display:flex;min-width:0;min-height:44px;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;border:1px solid transparent;border-radius:7px;background:transparent;color:#d4d4d8;cursor:pointer;touch-action:manipulation}",
     ".vb-tool:hover,.vb-action:hover{background:#2a2a30;color:#fff}",
     ".vb-tool[data-stylus='true']{box-shadow:inset 0 0 0 2px #22d3ee}",
     ".vb-tool[aria-pressed='true']{border-color:#8b5cf6;background:#6d28d9;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}",
@@ -573,6 +569,17 @@
     ".vb-action[data-action='clear']{color:#fda4af}",
     ".vb-action[data-action='clear']:hover{border-color:#fb7185;background:#4c0519;color:#fff}",
     ".vb-icon{display:block;width:16px;height:16px;flex:0 0 16px}",
+    ".vb-toolbar .vb-icon{width:24px;height:24px;flex:0 0 24px}",
+    ".vb-toolbar-head,.vb-tool-grid,.vb-action-grid{flex-shrink:0}",
+    ".vb-action:disabled{opacity:.4;cursor:default}",
+    ".vb-color-swatch{width:24px;height:24px;flex:none;border:1px solid #a1a1aa;border-radius:5px;background:#a78bfa}",
+    ".vb-palette{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}",
+    ".vb-palette button{min-height:44px;border:2px solid #71717a;border-radius:8px;cursor:pointer}",
+    ".vb-color-hex{width:100%;min-height:44px;padding:8px;border:1px solid #71717a;border-radius:8px;background:#18181b;color:#fff;font:14px system-ui}",
+    ".vb-ruler-labels{position:fixed;inset:0;z-index:2;pointer-events:none}",
+    ".vb-ruler-label{position:absolute;min-height:28px;padding:0;border:2px solid transparent;background:transparent;cursor:pointer;pointer-events:auto;border-radius:3px}",
+    ".vb-ruler-label[aria-pressed='true']{border-color:#fff}",
+    ".vb-ruler-label:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}",
     ".vb-control-label{display:block;max-width:100%;overflow:hidden;color:inherit;font:700 8px/1.1 system-ui;text-align:center;text-overflow:ellipsis;white-space:nowrap}",
     ".vb-action[data-unread='true']::after{content:'';position:absolute;top:3px;right:5px;width:6px;height:6px;border:2px solid #18181b;border-radius:99px;background:#38bdf8}",
     ".vb-color-control{grid-column:1/-1;display:flex;min-height:32px;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:7px;color:#d4d4d8;font:700 8px/1 system-ui;cursor:pointer}",
@@ -594,15 +601,12 @@
     ".vb-css-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}",
     ".vb-css-actions button{min-height:42px;border:1px solid #52525b;border-radius:8px;background:#27272a;color:#fff;font:700 10px/1.2 system-ui;cursor:pointer;touch-action:manipulation}",
     ".vb-css-actions [data-css-action='submit']{border-color:#a78bfa;background:#5b21b6}",
-    ".vb-handwriting{display:grid;gap:7px;padding:8px;border:1px solid #3f3f46;border-radius:9px;background:#09090b}",
-    ".vb-handwriting textarea{min-height:66px;resize:vertical;border:1px solid #52525b;border-radius:7px;padding:7px;background:#18181b;color:#fff;font:600 12px/1.35 system-ui}",
-    ".vb-handwriting select{height:36px;border:1px solid #52525b;border-radius:7px;padding:0 7px;background:#18181b;color:#fff}",
     ".vb-toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);max-width:min(520px,calc(100vw - 28px));padding:8px 11px;border:1px solid rgba(255,255,255,.14);border-radius:9px;background:#18181b;color:#fafafa;box-shadow:0 12px 35px rgba(0,0,0,.35);font-size:11px;opacity:0;transition:opacity .16s,transform .16s;pointer-events:none}",
     ".vb-toast[data-open='true']{opacity:1;transform:translate(-50%,0)}",
     ".vb-text-editor{position:fixed;z-index:2;min-width:180px;height:34px;padding:0 9px;border:2px solid #8b5cf6;border-radius:8px;background:#111113;color:#fff;font:600 13px system-ui;box-shadow:0 8px 28px rgba(0,0,0,.4);pointer-events:auto}",
     ".vb-text-editor[hidden]{display:none}",
-    "@media(max-width:420px){.vb-toolbar{top:8px;right:8px;width:104px;max-height:calc(100vh - 16px)}.vb-panel{width:min(270px,calc(100vw - 16px))}.vb-css-field{grid-template-columns:72px 1fr 58px}}",
-    "@media(hover:none) and (pointer:coarse){.vb-toolbar{top:8px;right:8px;width:166px;max-height:calc(100vh - 16px);border-radius:16px}.vb-toolbar-head{grid-template-columns:1fr 54px 54px;gap:5px;padding:6px}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:6px;padding:6px}.vb-tool,.vb-action{min-height:64px;border-radius:11px}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
+    "@media(max-width:420px){.vb-toolbar{top:8px;right:8px;width:128px;max-height:calc(100vh - 16px)}.vb-panel{width:min(270px,calc(100vw - 16px))}.vb-css-field{grid-template-columns:72px 1fr 58px}}",
+    "@media(hover:none) and (pointer:coarse){.vb-toolbar{top:8px;right:8px;width:188px;max-height:calc(100vh - 16px);border-radius:16px}.vb-toolbar-head{grid-template-columns:1fr 54px 54px;gap:5px;padding:6px}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:6px;padding:6px}.vb-tool,.vb-action{min-height:64px;border-radius:11px}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
   ].join("");
   shadow.append(style);
 
@@ -633,6 +637,9 @@
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "Vibink drawing tools");
   const feedbackPanelId = `vibink-feedback-${randomUuid()}`;
+  const colorPanelId = `vibink-colors-${randomUuid()}`;
+  const shapePanelId = `vibink-shapes-${randomUuid()}`;
+  let shapeVariant = "rectangle";
   const logoUrl = chrome.runtime.getURL("vibink-mark.svg");
   toolbar.innerHTML = [
     "<div class='vb-toolbar-head'>",
@@ -641,7 +648,7 @@
     labeledControl({ className: "vb-action", attributes: "data-action='close' title='Hide toolbar — still connected' aria-label='Hide toolbar — still connected'", icon: "close", label: "Hide" }),
     "</div>",
     "<div class='vb-tool-grid'>",
-    Object.entries(TOOL_META).map(([tool, meta]) => labeledControl({
+    Object.entries(TOOL_META).filter(([tool]) => !["ellipse"].includes(tool)).map(([tool, meta]) => labeledControl({
       className: "vb-tool",
       attributes: `data-tool='${tool}' title='${meta.label}${meta.shortcut ? ` (${meta.shortcut})` : ""}' aria-label='${meta.label}' aria-pressed='false'`,
       icon: meta.icon,
@@ -657,10 +664,34 @@
     labeledControl({ className: "vb-action", attributes: "data-action='capture' title='Capture this frame for Codex' aria-label='Capture this frame for Codex'", icon: "capture", label: "Capture" }),
     labeledControl({ className: "vb-action", attributes: "data-action='suggest' title='Open visual proposal flow' aria-label='Open visual proposal flow'", icon: "suggest", label: "Suggest" }),
     labeledControl({ className: "vb-action", attributes: "data-action='css' title='Open CSS draft editor for selected component' aria-label='Open CSS draft editor for selected component'", icon: "css", label: "CSS" }),
-    "<label class='vb-color-control' title='Choose my annotation color'><input class='vb-color' type='color' value='#a78bfa' aria-label='My annotation color'><span>Color</span></label>",
+    labeledControl({ className: "vb-action", attributes: "data-action='delete-ruler' title='Delete selected ruler (Delete or Backspace)' aria-label='Delete selected ruler' disabled", icon: "clear", label: "Delete" }),
+    `<button type='button' class='vb-action' data-action='color' aria-label='Choose my annotation color' aria-controls='${colorPanelId}' aria-expanded='false' title='Choose my annotation color'><span class='vb-color-swatch' aria-hidden='true'></span><span class='vb-control-label'>Color</span></button>`,
     "</div>",
   ].join("");
   shadow.append(toolbar);
+
+  const colorPanel = document.createElement("section");
+  colorPanel.id = colorPanelId;
+  colorPanel.className = "vb-panel";
+  colorPanel.hidden = true;
+  colorPanel.setAttribute("aria-label", "Annotation colors");
+  const annotationColors = ["#a78bfa", "#38bdf8", "#34d399", "#facc15", "#fb923c", "#fb7185", "#ffffff", "#111113"];
+  colorPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Annotation color</span><button type='button' class='vb-panel-close' data-panel-close='color' aria-label='Close annotation colors'>${iconSvg("close")}</button></div><div class='vb-panel-body'><div class='vb-palette'>${annotationColors.map((color) => `<button type='button' data-annotation-color='${color}' aria-label='Use ${color}' style='background:${color}'></button>`).join("")}</div><label class='vb-panel-copy'>Custom hex color<input class='vb-color-hex' aria-label='Custom hex color' type='text' maxlength='7' value='#a78bfa' spellcheck='false' pattern='#[0-9a-fA-F]{6}'></label><p class='vb-panel-note'>Choose a swatch or enter #RRGGBB. Click Color again or press Escape to close.</p></div>`;
+  shadow.append(colorPanel);
+  const shapePanel = document.createElement("section");
+  shapePanel.id = shapePanelId;
+  shapePanel.className = "vb-panel";
+  shapePanel.hidden = true;
+  shapePanel.setAttribute("aria-label", "Shape options");
+  shapePanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Shape</span><button type='button' class='vb-panel-close' data-panel-close='shape' aria-label='Close shape options'>${iconSvg("close")}</button></div><div class='vb-panel-body vb-css-actions'><button type='button' data-shape='rectangle'>Rectangle</button><button type='button' data-shape='rounded'>Rounded rectangle</button><button type='button' data-shape='circle'>Circle</button></div>`;
+  shadow.append(shapePanel);
+  const shapeButton = toolbar.querySelector("[data-tool='rectangle']");
+  shapeButton.setAttribute("aria-controls", shapePanelId);
+  shapeButton.setAttribute("aria-expanded", "false");
+  const rulerLabels = document.createElement("div");
+  rulerLabels.className = "vb-ruler-labels";
+  shadow.append(rulerLabels);
+  let selectedRulerId = null;
 
   const feedbackPanel = document.createElement("section");
   feedbackPanel.id = feedbackPanelId;
@@ -681,13 +712,6 @@
     `<button type='button' data-completion-response='needs_tweaks'>${iconSvg("reject")} Needs tweaks</button>`,
     `<button type='button' data-completion-response='approved'>${iconSvg("approve")} Looks good</button>`,
     "</div></div>",
-    "<div class='vb-handwriting' data-handwriting-panel hidden>",
-    "<span class='vb-css-badge'>HANDWRITING DRAFT</span>",
-    "<p class='vb-panel-note' data-handwriting-status>Local handwriting recognition is unavailable. Your ink is preserved.</p>",
-    "<textarea maxlength='300' data-handwriting-text aria-label='Review handwriting transcription' placeholder='Local recognition unavailable — type or review the transcription here'></textarea>",
-    "<label class='vb-panel-note'>Apply behavior <select data-handwriting-mode aria-label='Append or replace field text'><option value='append'>Append</option><option value='replace'>Replace</option></select></label>",
-    "<div class='vb-css-actions'><button type='button' data-handwriting-action='cancel'>Keep ink</button><button type='button' data-handwriting-action='apply'>Apply text</button></div>",
-    "</div>",
     "<p class='vb-panel-note'>Visual feedback is temporary. Approval confirms the visual direction only; it does not authorize a source edit.</p>",
     "</div>",
   ].join("");
@@ -751,14 +775,12 @@
   const proposalStatus = feedbackPanel.querySelector("[data-proposal-status]");
   const completionPrompt = feedbackPanel.querySelector("[data-completion-prompt]");
   const completionMessage = feedbackPanel.querySelector("[data-completion-message]");
-  const handwritingPanel = feedbackPanel.querySelector("[data-handwriting-panel]");
-  const handwritingStatus = feedbackPanel.querySelector("[data-handwriting-status]");
-  const handwritingText = feedbackPanel.querySelector("[data-handwriting-text]");
-  const handwritingMode = feedbackPanel.querySelector("[data-handwriting-mode]");
   const infoButton = toolbar.querySelector("[data-action='info']");
   const suggestButton = toolbar.querySelector("[data-action='suggest']");
   const cssButton = toolbar.querySelector("[data-action='css']");
-  const colorInput = toolbar.querySelector(".vb-color");
+  const colorInput = colorPanel.querySelector(".vb-color-hex");
+  const colorButton = toolbar.querySelector("[data-action='color']");
+  const deleteRulerButton = toolbar.querySelector("[data-action='delete-ruler']");
   const diagnosticsButton = toolbar.querySelector("[data-action='diagnostics']");
   let toastTimer = null;
   let publishTimer = null;
@@ -1292,6 +1314,7 @@
     const unitY = dy / distance;
     const normalX = -unitY;
     const normalY = unitX;
+    context.lineWidth = 1.5;
     context.beginPath();
     context.moveTo(start.x, start.y);
     context.lineTo(end.x, end.y);
@@ -1300,8 +1323,10 @@
     context.lineTo(end.x - head * Math.cos(Math.atan2(dy, dx) - Math.PI / 6), end.y - head * Math.sin(Math.atan2(dy, dx) - Math.PI / 6));
     context.moveTo(end.x, end.y);
     context.lineTo(end.x - head * Math.cos(Math.atan2(dy, dx) + Math.PI / 6), end.y - head * Math.sin(Math.atan2(dy, dx) + Math.PI / 6));
-    for (let offset = 5; offset < distance && offset <= 5_000; offset += 5) {
-      const tick = offset % 10 === 0 ? 5 : 3;
+    const spacing = rulerTickSpacing(distance);
+    for (let index = 1; index * spacing < distance; index += 1) {
+      const offset = index * spacing;
+      const tick = index % 5 === 0 ? 6 : 3;
       const x = start.x + unitX * offset;
       const y = start.y + unitY * offset;
       context.moveTo(x - normalX * tick, y - normalY * tick);
@@ -1309,26 +1334,101 @@
     }
     context.stroke();
 
-    const measurement = measurementForAnnotation(annotation);
-    const readout = `${measurement.cssPixels.toFixed(1)} px · ${measurement.rem.toFixed(2)} rem · ${measurement.em === null ? "em n/a" : `${measurement.em.toFixed(2)} em`}`;
+    const { displayReadout, x, y, width, height } = rulerLabelLayout(annotation);
     context.globalAlpha = 1;
     context.setLineDash([]);
-    context.font = "700 12px Inter, system-ui, sans-serif";
-    const width = context.measureText(readout).width + 12;
-    const boxX = clamp(end.x + normalX * 18, 4, Math.max(4, window.innerWidth - width - 4));
-    const boxY = clamp(end.y + normalY * 18, 4, Math.max(4, window.innerHeight - 24));
+    context.font = "600 14px system-ui, sans-serif";
     context.fillStyle = "rgba(17,17,19,.94)";
-    context.fillRect(boxX, boxY, width, 22);
-    context.fillStyle = annotation.color || "#a78bfa";
+    context.fillRect(x, y, width, height);
+    context.fillStyle = "#fafafa";
     context.textBaseline = "middle";
-    context.fillText(readout, boxX + 6, boxY + 11);
+    context.fillText(displayReadout, x + 8, y + height / 2, width - 16);
+  }
+
+  function rulerTickSpacing(distance) {
+    const minimum = Math.max(16, distance / 40);
+    const magnitude = 10 ** Math.floor(Math.log10(minimum));
+    return [1, 2, 5, 10].map((step) => step * magnitude).find((step) => step >= minimum);
+  }
+
+  function rulerLabelLayout(annotation) {
+    const start = pixel(annotationStart(annotation));
+    const end = pixel(annotationEnd(annotation));
+    const measurement = measurementForAnnotation(annotation);
+    const readout = `${measurement.cssPixels.toFixed(1)} px · ${measurement.rem.toFixed(2)} rem${measurement.em === null ? " · em n/a" : ` · ${measurement.em.toFixed(2)} em`}`;
+    context.save();
+    context.font = "600 14px system-ui, sans-serif";
+    let width = Math.min(window.innerWidth - 8, context.measureText(readout).width + 16);
+    context.restore();
+    const distance = Math.max(1, measurement.cssPixels);
+    const height = 28;
+    let x = clamp(end.x - (end.y - start.y) / distance * 18, 4, Math.max(4, window.innerWidth - width - 4));
+    const y = clamp(end.y + (end.x - start.x) / distance * 18, 4, Math.max(4, window.innerHeight - height - 4));
+    let displayReadout = readout;
+    const chrome = toolbar.getBoundingClientRect();
+    if (x < chrome.right && x + width > chrome.left && y < chrome.bottom && y + height > chrome.top) {
+      const leftSpace = Math.max(0, chrome.left - 12);
+      const rightSpace = Math.max(0, window.innerWidth - chrome.right - 12);
+      const available = Math.max(leftSpace, rightSpace);
+      if (available < width) { width = Math.max(32, available); displayReadout = `${measurement.cssPixels.toFixed(1)} px`; }
+      x = leftSpace >= rightSpace ? Math.max(4, chrome.left - width - 8) : chrome.right + 8;
+    }
+    return { readout, displayReadout, width, height, x, y };
+  }
+
+  function selectRuler(annotation) {
+    selectedRulerId = annotation?.id || null;
+    render();
+    if (annotation) showToast("Ruler selected. Delete / Backspace removes it; Ctrl+Z restores it.");
+  }
+
+  function deleteSelectedRuler() {
+    if (!state.annotations.some((item) => item.id === selectedRulerId && item.type === "ruler")) return;
+    addHistory();
+    state.annotations = state.annotations.filter((item) => item.id !== selectedRulerId);
+    selectedRulerId = null;
+    state.sequence += 1;
+    render();
+    schedulePublish();
+  }
+
+  function renderRulerControls() {
+    const rulers = state.annotations.filter((item) => item.type === "ruler");
+    if (!rulers.some((item) => item.id === selectedRulerId)) selectedRulerId = null;
+    deleteRulerButton.disabled = !selectedRulerId;
+    rulerLabels.hidden = !state.enabled || !["select", "ruler"].includes(state.tool);
+    const ids = new Set(rulers.map((item) => item.id));
+    for (const button of Array.from(rulerLabels.children)) if (!ids.has(button.dataset.rulerId)) button.remove();
+    for (const ruler of rulers) {
+      let button = Array.from(rulerLabels.children).find((item) => item.dataset.rulerId === ruler.id);
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "vb-ruler-label";
+        button.dataset.rulerId = ruler.id;
+        button.addEventListener("click", () => selectRuler(ruler));
+        rulerLabels.append(button);
+      }
+      const box = rulerLabelLayout(ruler);
+      button.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px`;
+      button.setAttribute("aria-label", `Select ruler: ${box.readout}`);
+      button.setAttribute("aria-pressed", String(ruler.id === selectedRulerId));
+      button.title = `${box.readout}. Select to delete this ruler.`;
+    }
+    const selected = rulers.find((item) => item.id === selectedRulerId);
+    if (selected) {
+      const start = pixel(annotationStart(selected));
+      const end = pixel(annotationEnd(selected));
+      context.save(); context.strokeStyle = "#fff"; context.lineWidth = 2; context.setLineDash([4, 4]);
+      context.beginPath(); context.moveTo(start.x, start.y); context.lineTo(end.x, end.y); context.stroke(); context.restore();
+    }
   }
 
   function drawAnnotation(annotation) {
     if (!annotation) return;
     context.save();
     applyStroke(annotation);
-    if (annotation.type === "pen" || annotation.type === "handwriting" || annotation.type === "highlighter" || annotation.type === "laser") {
+    if (annotation.type === "pen" || annotation.type === "highlighter" || annotation.type === "laser") {
       const points = (annotation.points || []).map(pixel);
       if (points.length > 1) {
         context.beginPath();
@@ -1367,7 +1467,8 @@
       const height = Math.abs(end.y - start.y);
       context.beginPath();
       if (annotation.type === "rectangle") {
-        context.rect(left, top, width, height);
+        if (annotation.cornerRadius) context.roundRect(left, top, width, height, Math.min(annotation.cornerRadius, width / 2, height / 2));
+        else context.rect(left, top, width, height);
       } else if (annotation.type === "circle") {
         const diameter = Math.max(2, Math.min(width, height));
         context.ellipse(left + width / 2, top + height / 2, diameter / 2, diameter / 2, 0, 0, Math.PI * 2);
@@ -1646,6 +1747,7 @@
     }
     renderTarget(state.selectedTarget);
     renderSelectionArea(state.areaSelection);
+    renderRulerControls();
     localMetrics.record("renderMs", performance.now() - startedAt);
   }
 
@@ -1668,6 +1770,7 @@
     clean.opacity = clamp(annotation.opacity ?? 1, 0.05, 1);
     if (annotation.text) clean.text = redact(annotation.text, 300);
     if (annotation.type === "text") clean.fontSize = clamp(annotation.fontSize ?? 15, 8, 72);
+    if (annotation.type === "rectangle" && annotation.cornerRadius) clean.cornerRadius = clamp(annotation.cornerRadius, 0, 64);
     if (annotation.type === "ruler") clean.measurement = measurementForAnnotation(annotation);
     return clean;
   }
@@ -1679,12 +1782,11 @@
   }
 
   function commit(annotation) {
-    const next = annotation?.points && (annotation.type === "pen" || annotation.type === "highlighter" || annotation.type === "handwriting")
+    const next = annotation?.points && (annotation.type === "pen" || annotation.type === "highlighter")
       ? { ...annotation, points: smoothStrokePoints(annotation.points) }
       : annotation;
     addHistory();
     state.annotations = [...state.annotations, next].slice(-MAX_ANNOTATIONS);
-    if (next.type === "handwriting") registerHandwritingStroke(next);
     state.sequence += 1;
     render();
     schedulePublish();
@@ -1729,7 +1831,6 @@
     stylusDrawing = false;
     forceRestoreTemporaryPenModes();
     cancelCssDraft();
-    cancelHandwritingDraft();
     state.annotations = [];
     state.history = [];
     state.redo = [];
@@ -1767,112 +1868,6 @@
 
   function describeAreaCandidate(element) {
     return describeElement(element);
-  }
-
-  function isEligibleHandwritingElement(element) {
-    const isTextArea = element instanceof HTMLTextAreaElement;
-    const isTextInput = element instanceof HTMLInputElement && ["text", "search"].includes(element.type);
-    if ((!isTextArea && !isTextInput) || element.disabled || element.readOnly) return false;
-    if (["numeric", "decimal", "tel"].includes(String(element.inputMode || "").toLowerCase())) return false;
-    const safetyMetadata = [
-      element.type,
-      element.autocomplete,
-      element.name,
-      element.id,
-      element.getAttribute("aria-label"),
-    ].filter(Boolean).join(" ").toLowerCase();
-    return !/(?:password|passcode|secret|token|auth|one[-_ ]?time|otp|pin|ssn|social|credit|card|cc[-_ ]|cvv|cvc|payment|email|phone|mobile|tel)/.test(safetyMetadata);
-  }
-
-  function handwritingPointIsEligible(point) {
-    const element = state.selectedElement;
-    const rect = element?.getBoundingClientRect?.();
-    if (!isEligibleHandwritingElement(element) || !rect) return false;
-    const x = point.x * window.innerWidth;
-    const y = point.y * window.innerHeight;
-    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-  }
-
-  function syncHandwritingPanel() {
-    const draft = state.handwritingDraft;
-    handwritingPanel.hidden = !draft;
-    if (!draft) return;
-    handwritingMode.value = draft.mode;
-    handwritingStatus.textContent = draft.status === "ready_for_confirmation"
-      ? "Review the local text draft, choose Append or Replace, then explicitly Apply text."
-      : `Captured ${draft.strokeIds.length} ink stroke${draft.strokeIds.length === 1 ? "" : "s"}. No local handwriting engine is installed; ink is preserved until you enter/review text.`;
-  }
-
-  function registerHandwritingStroke(annotation) {
-    if (!isEligibleHandwritingElement(state.selectedElement) || !state.selectedTarget) return;
-    if (!state.handwritingDraft || state.handwritingDraft.element !== state.selectedElement) {
-      state.handwritingDraft = {
-        draftId: id("handwriting"),
-        element: state.selectedElement,
-        target: clonePlainData(state.selectedTarget),
-        strokeIds: [],
-        mode: "append",
-        status: "awaiting_local_recognition",
-      };
-      handwritingText.value = "";
-    }
-    state.handwritingDraft.strokeIds.push(annotation.id);
-    syncHandwritingPanel();
-    setFeedbackPanel(true);
-    showToast("Handwriting captured locally. Review it in Info; ink stays until Apply text succeeds.", 5200);
-  }
-
-  function cancelHandwritingDraft({ publish = false } = {}) {
-    state.handwritingDraft = null;
-    handwritingText.value = "";
-    handwritingPanel.hidden = true;
-    if (publish && state.enabled) {
-      state.sequence += 1;
-      void publishState(true);
-    }
-  }
-
-  function applyHandwritingDraft(event) {
-    if (!event.isTrusted || !state.handwritingDraft) return;
-    const draft = state.handwritingDraft;
-    const element = draft.element;
-    const text = String(handwritingText.value || "").slice(0, 300);
-    const mode = handwritingMode.value === "replace" ? "replace" : "append";
-    if (!text) {
-      handwritingStatus.textContent = "Enter or locally recognize a transcription before applying. Your ink is unchanged.";
-      return;
-    }
-    if (element !== state.selectedElement || !element.isConnected || !isEligibleHandwritingElement(element)) {
-      handwritingStatus.textContent = "The exact safe input is no longer selected. Your ink is unchanged.";
-      return;
-    }
-    try {
-      if (mode === "replace") {
-        const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
-        if (typeof setter !== "function") throw new Error("This field does not expose a safe native value setter.");
-        setter.call(element, text);
-      } else {
-        if (typeof element.setRangeText !== "function") throw new Error("This field does not support safe local append.");
-        element.setRangeText(text, 1_000_000_000, 1_000_000_000, "end");
-      }
-      const inputEvent = typeof InputEvent === "function"
-        ? new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: text })
-        : new Event("input", { bubbles: true, composed: true });
-      element.dispatchEvent(inputEvent);
-      element.dispatchEvent(new Event("change", { bubbles: true }));
-    } catch (error) {
-      handwritingStatus.textContent = `Text was not applied: ${redact(error?.message || error, 160)} Your ink is unchanged.`;
-      return;
-    }
-    const consumedIds = new Set(draft.strokeIds);
-    addHistory();
-    state.annotations = state.annotations.filter((annotation) => !consumedIds.has(annotation.id));
-    cancelHandwritingDraft();
-    state.sequence += 1;
-    render();
-    void publishState(true);
-    showToast(`Handwriting text ${mode === "replace" ? "replaced" : "appended to"} the selected field. Only consumed ink was cleared.`);
   }
 
   function likelyTargetsInArea(rect) {
@@ -1919,7 +1914,6 @@
   }
 
   function chooseTarget(clientX, clientY) {
-    cancelHandwritingDraft();
     cancelCssDraft();
     const candidate = deepestElementFromPoint(clientX, clientY);
     const selectedArea = state.areaSelection?.rect;
@@ -1959,7 +1953,6 @@
 
   function chooseArea(start, end) {
     selectionTracker.clear();
-    cancelHandwritingDraft();
     cancelCssDraft();
     const rect = {
       x: Math.min(start.x, end.x),
@@ -2357,6 +2350,9 @@
     if (!TOOL_META[tool]) return;
     if (tool !== "hand") stylusTool = tool;
     cancelActivePointerGesture(tool);
+    selectedRulerId = null;
+    setColorPanel(false);
+    setShapePanel(false);
     state.sequence += 1;
     showToast(TOOL_META[state.tool].label);
     schedulePublish();
@@ -2393,6 +2389,15 @@
     state.sequence += 1;
     schedulePublish();
     const point = normalizedPoint(event);
+    if (["select", "ruler"].includes(pointerTool)) {
+      const ruler = [...state.annotations].reverse().find((item) => item.type === "ruler" && annotationHitByEraser(item, point, 12));
+      if (ruler) {
+        selectRuler(ruler);
+        state.draft = null;
+        return;
+      }
+      selectedRulerId = null;
+    }
     if (pointerTool === "eraser") {
       state.draft = { type: "eraser", changed: false, historySaved: false };
       eraseUserAnnotationsAt(point);
@@ -2413,19 +2418,15 @@
       openTextEditor(point);
       return;
     }
-    if (pointerTool === "handwriting" && !handwritingPointIsEligible(point)) {
-      state.draft = null;
-      drawingPointerId = null;
-      stylusDrawing = false;
-      try { if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId); } catch { /* No capture. */ }
-      showToast("Select a non-sensitive text or search field, then begin Write inside its bounds.", 4200);
-      return;
-    }
-    if (pointerTool === "pen" || pointerTool === "handwriting" || pointerTool === "highlighter") {
+    if (pointerTool === "pen" || pointerTool === "highlighter") {
       state.draft = { id: id(pointerTool), type: pointerTool, color: state.color, points: [point] };
       return;
     }
     state.draft = { id: id(pointerTool), type: pointerTool, color: state.color, start: point, end: point };
+    if (pointerTool === "rectangle") {
+      if (shapeVariant === "circle") state.draft.type = "circle";
+      if (shapeVariant === "rounded") state.draft.cornerRadius = 16;
+    }
   }
 
   window.addEventListener("pointerdown", (event) => {
@@ -2552,7 +2553,7 @@
         event.clientX - state.draft.startClientX,
         event.clientY - state.draft.startClientY,
       ) >= SELECT_DRAG_THRESHOLD_PX;
-    } else if (state.draft.type === "pen" || state.draft.type === "handwriting" || state.draft.type === "highlighter") {
+    } else if (state.draft.type === "pen" || state.draft.type === "highlighter") {
       const coalesced = event.getCoalescedEvents?.() || [event];
       const points = coalesced.map(normalizedPoint);
       state.draft.points = appendStrokePoints(state.draft.points, points);
@@ -2773,13 +2774,44 @@
   isolateOverlayControls(feedbackPanel);
   isolateOverlayControls(cssPanel);
   isolateOverlayControls(proposalFrame);
+  isolateOverlayControls(colorPanel);
+  isolateOverlayControls(shapePanel);
+  isolateOverlayControls(rulerLabels);
 
   toolbar.querySelectorAll("[data-tool]").forEach((button) => {
     button.addEventListener("click", () => {
+      if (button === shapeButton && state.tool === "rectangle") { setShapePanel(shapePanel.hidden); return; }
       selectOverlayTool(button.dataset.tool);
     });
   });
-  colorInput.addEventListener("input", () => { state.color = colorInput.value; });
+  function setColorPanel(open) {
+    colorPanel.hidden = !open;
+    colorButton.setAttribute("aria-expanded", String(Boolean(open)));
+    if (open) positionPanel(colorPanel);
+  }
+  function setShapePanel(open) {
+    shapePanel.hidden = !open;
+    shapeButton.setAttribute("aria-expanded", String(Boolean(open)));
+    if (open) positionPanel(shapePanel);
+  }
+  shapePanel.querySelector("[data-panel-close='shape']").addEventListener("click", () => { setShapePanel(false); shapeButton.focus(); });
+  shapePanel.querySelectorAll("[data-shape]").forEach((button) => button.addEventListener("click", () => {
+    shapeVariant = button.dataset.shape;
+    selectOverlayTool("rectangle");
+    showToast(`${button.textContent} selected. Drag to draw; click Shape again for options.`);
+    shapeButton.focus();
+  }));
+  function applyAnnotationColor(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return;
+    state.color = color;
+    colorInput.value = color;
+    colorButton.querySelector(".vb-color-swatch").style.background = color;
+  }
+  colorButton.addEventListener("click", () => setColorPanel(colorPanel.hidden));
+  colorPanel.querySelector("[data-panel-close='color']").addEventListener("click", () => { setColorPanel(false); colorButton.focus(); });
+  colorPanel.querySelectorAll("[data-annotation-color]").forEach((button) => button.addEventListener("click", () => applyAnnotationColor(button.dataset.annotationColor)));
+  colorInput.addEventListener("input", () => applyAnnotationColor(colorInput.value));
+  deleteRulerButton.addEventListener("click", deleteSelectedRuler);
   toolbar.querySelector("[data-action='undo']").addEventListener("click", undo);
   toolbar.querySelector("[data-action='redo']").addEventListener("click", redo);
   toolbar.querySelector("[data-action='stylus']").addEventListener("click", toggleStylusEnabled);
@@ -2797,23 +2829,6 @@
       acknowledgeCompletion(button.dataset.completionResponse);
     });
   });
-  handwritingMode.addEventListener("change", () => {
-    if (!state.handwritingDraft) return;
-    state.handwritingDraft.mode = handwritingMode.value === "replace" ? "replace" : "append";
-    state.sequence += 1;
-    void publishState(true);
-  });
-  handwritingText.addEventListener("input", () => {
-    if (!state.handwritingDraft) return;
-    state.handwritingDraft.status = handwritingText.value ? "ready_for_confirmation" : "awaiting_local_recognition";
-    syncHandwritingPanel();
-  });
-  feedbackPanel.querySelector("[data-handwriting-action='cancel']").addEventListener("click", (event) => {
-    if (!event.isTrusted) return;
-    cancelHandwritingDraft({ publish: true });
-    showToast("Handwriting draft closed. Your ink remains as an annotation.");
-  });
-  feedbackPanel.querySelector("[data-handwriting-action='apply']").addEventListener("click", applyHandwritingDraft);
   for (const name of Object.keys(CSS_DRAFT_FIELDS)) {
     cssPanel.querySelector(`[data-css-range='${name}']`).addEventListener("input", (event) => {
       updateCssDraftValue(name, event.currentTarget.value);
@@ -2902,6 +2917,10 @@
     toolbar.style.right = "auto";
     positionPanel(feedbackPanel);
     positionPanel(cssPanel);
+    positionPanel(colorPanel);
+    positionPanel(shapePanel);
+    inkCache.clear();
+    render();
   });
   grip.addEventListener("pointerup", (event) => {
     if (!drag) return;
@@ -2979,6 +2998,9 @@
   }
 
   function clearViewportBoundState({ preserveSelection = false } = {}) {
+    selectedRulerId = null;
+    setColorPanel(false);
+    setShapePanel(false);
     state.pendingSelectionInvalidation = false;
     inkCache.clear();
     state.previewView = "preview";
@@ -2994,7 +3016,6 @@
     stylusDrawing = false;
     forceRestoreTemporaryPenModes();
     cancelCssDraft();
-    cancelHandwritingDraft();
     state.annotations = [];
     state.assistantAnnotations = [];
     state.assistantOverlays = [];
@@ -3082,16 +3103,6 @@
       proposalResponse: state.proposalResponse,
       cssDraftProposal: state.cssDraftProposal,
       ownerReviewIntent: state.ownerReviewIntent,
-      handwritingDraft: state.handwritingDraft
-        ? {
-            draftId: state.handwritingDraft.draftId,
-            target: state.handwritingDraft.target,
-            strokeCount: state.handwritingDraft.strokeIds.length,
-            mode: state.handwritingDraft.mode,
-            status: state.handwritingDraft.status,
-            recognition: "local-engine-unavailable",
-          }
-        : null,
       cssDraft: serializeCssDraft(),
       editFocus: buildEditFocus(),
       diagnosticsEnabled: state.diagnosticsEnabled,
@@ -3540,11 +3551,23 @@
   window.addEventListener("popstate", handleNavigationChange, { passive: true });
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || !state.enabled) return;
+    if (event.key === "Escape" && !shapePanel.hidden) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      setShapePanel(false); shapeButton.focus(); return;
+    }
+    if (event.key === "Escape" && !colorPanel.hidden) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      setColorPanel(false); colorButton.focus(); return;
+    }
     if (event.key === "Escape" && !textEditor.hidden) closeTextEditor(false);
     if (event.key === "Escape" && textEditor.hidden) {
+      selectedRulerId = null;
       cancelActivePointerGesture("hand");
     }
     if (eventTargetsEditableControl(event)) return;
+    if (selectedRulerId && ["Delete", "Backspace"].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault(); event.stopImmediatePropagation(); deleteSelectedRuler(); return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       if (event.shiftKey) {
         if (!state.redo.length) return;

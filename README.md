@@ -6,12 +6,12 @@ Vibink is a standalone Chrome extension and local MCP bridge that gives a Codex 
 
 Vibink is local-first and pre-release. It does not add voice to a website, and it is not embedded inside LotPro.
 
-This checkout contains **Vibink 2.0.0**. See [the 2.0 workflow](docs/v2-workflow.md) for request progress, local task selection, review controls, and verification limits.
+This checkout contains **Vibink 2.1.1**. See [walkthrough intake](docs/walkthrough.md) for private issue evidence and looping GIFs, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls. A source checkout version does not imply a published release.
 
 ## The loop
 
 1. Click the Vibink extension action on the tab you want to discuss. The first click opens connection setup when needed; once paired, an idle toolbar opens directly from that click.
-2. Use Select, Pen, Highlight, Arrow, Shape, Text, Ruler, Write, or Eraser to show what you mean. A tap in Select chooses one component; a drag creates an area selection with bounded likely targets.
+2. Use Select, Pen, Highlight, Arrow, Shape, Text, Ruler, or Eraser to show what you mean. A tap in Select chooses one component; a drag creates an area selection with bounded likely targets.
 3. Open Info and choose **New request**, then continue in the active Codex Voice task. Codex can also begin the request after reading the current context.
 4. Codex uses that request's snapshot and reports actual progress. **Original / Preview** compares an available temporary preview; **Keep**, **Request changes**, and **Revert source** send an intent for Codex to handle through workspace tools.
 5. Refresh, react, and repeat. When Codex asks **Is this good enough?**, **Needs tweaks** keeps the visual context and **Looks good** clears only the current user selection and marks while pairing stays active.
@@ -44,7 +44,7 @@ While paired and active, component taps, area marquees, user annotations, route,
 
 The vertical two-column toolbar uses the product mark, one SVG icon system, and a visible label under every control. Laptop chrome is compact; larger 64px targets apply only on touch-only devices (`hover: none` and `pointer: coarse`). Fingers reach the page except while the pen tip is down. After a pen is detected it keeps its own tool (toggle with **Stylus**), so Interact can stay on mouse while the pen draws; a cyan marker shows which tool the stylus will use. Compatibility mouse echoes after pen activity are ignored for 900ms. Ink is coalesced on animation frames. Ctrl+Z / Ctrl+Shift+Z undo and redo marks even in Interact. A supported pen barrel button temporarily selects components/areas, and an inverted/eraser end temporarily erases only user Vibink annotations. The labelled Select and Eraser controls are the hardware-independent fallback. The green selected outline uses a subtle reduced-motion-aware marching dash.
 
-CSS is a local visual draft for the selected component: only bounded padding, margin, radius, border, color, and gap values may be previewed, and Vibink restores only values it still owns. Slider changes stream sanitized deltas into warm context so Codex can snipe the matching source rule; sending the structured draft still does not authorize a source edit. The Write tool is intentionally limited to a selected non-sensitive text/search field. This dependency-free build has no local handwriting recognizer: it preserves the ink, shows that limitation, and lets the owner review/type a local transcription, choose Append or Replace, and explicitly apply it through normal input/change events. Transcription text is not sent to the bridge.
+CSS is a local visual draft for the selected component: only bounded padding, margin, radius, border, color, and gap values may be previewed, and Vibink restores only values it still owns. Slider changes stream sanitized deltas into warm context so Codex can snipe the matching source rule; sending the structured draft still does not authorize a source edit.
 
 ## Repository map
 
@@ -143,7 +143,7 @@ Start a new Codex task after installation so the skill is available. The skill t
 - **Disconnect this session:** sends an authenticated revocation request to the bridge, clears the bridge's in-memory session state/capture/feedback, then clears the extension session credential and disables the overlay.
 - **Reset offline connection:** appears only when a stored browser credential exists but its bridge is unreachable. After an explicit warning it clears the browser-side credential and overlay, while stating that server revocation could not be confirmed.
 
-Vibink does not read cookies, saved passwords, browser storage, authorization headers, or page form values into its context. The explicit Write confirmation may write owner-reviewed text only to the exact selected eligible field; password, payment, authentication, email, phone, numeric, and otherwise sensitive-looking fields are refused. Do not use capture or diagnostics on a page containing sensitive personal, customer, employee, financial, medical, or authentication data.
+Vibink does not read cookies, saved passwords, browser storage, authorization headers, or page form values into its context. Do not use capture or diagnostics on a page containing sensitive personal, customer, employee, financial, medical, or authentication data.
 
 Up to eight explicitly listed unpacked-extension identities may be trusted for alternate PC, laptop, or Hub installations. Only one browser outlet can be active for a task at a time; a new successful pair replaces the prior browser session.
 

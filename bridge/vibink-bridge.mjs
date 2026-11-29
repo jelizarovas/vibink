@@ -109,7 +109,7 @@ const SUPPORTED_MCP_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
   "2024-10-07",
 ]);
-const SERVER_VERSION = "2.1.0";
+const SERVER_VERSION = "2.1.1";
 const ALLOWED_TOOLS = new Set([
   "interact",
   "hand",
@@ -567,6 +567,7 @@ export function sanitizeAnnotationForBridge(annotation, author = "user") {
     y2: clamp(endY),
   };
   if (rawPoints.length) safe.points = rawPoints.map(sanitizePoint);
+  if (requestedType === "rectangle" && annotation.cornerRadius) safe.cornerRadius = clamp(annotation.cornerRadius, 0, 64);
   if (requestedType === "text") {
     safe.text = redactText(annotation.text, 500);
     if (!safe.text) return null;

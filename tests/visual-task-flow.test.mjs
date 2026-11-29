@@ -63,7 +63,7 @@ test("Select distinguishes tap from marquee and warms component or area context 
   assert.match(content, /function likelyTargetsInArea\(rect\)/);
   assert.match(content, /deepestElementFromPoint\(x, y\)/);
   assert.match(content, /\.slice\(0, MAX_AREA_TARGETS\)/);
-  assert.doesNotMatch(content.slice(content.indexOf("function describeAreaCandidate"), content.indexOf("function isEligibleHandwritingElement")), /\.value/);
+  assert.doesNotMatch(content.slice(content.indexOf("function describeAreaCandidate"), content.indexOf("function likelyTargetsInArea")), /\.value/);
   assert.match(content, /selectionMode: state\.areaSelection \? "area" : state\.selectedTarget \? "component" : "none"/);
   assert.match(content, /areaSelection: state\.areaSelection/);
   assert.equal((content.match(/void publishState\(true\);/g) || []).length >= 2, true);
