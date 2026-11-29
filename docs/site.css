@@ -25,7 +25,6 @@ p,h1,h2,h3,figure { margin: 0; }
 .content-column { max-inline-size: 42rem; }
 .wordmark { display: flex; align-items: center; gap: .65rem; margin-block-end: 1rem; font-size: 1.2rem; font-weight: 750; }
 .wordmark img { display: block; aspect-ratio: 1; }
-.wordmark small { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; line-height: 1.2; }
 h1 { font-size: clamp(1.75rem,1rem + 1.6vw,2.75rem); font-weight: 740; letter-spacing: -.045em; line-height: 1.05; }
 .intro { margin-block: .8rem 1.1rem; color: #cbc8d5; max-inline-size: 58ch; }
 h2 { font-size: 1.2rem; line-height: 1.2; }
@@ -37,7 +36,7 @@ strong { color: var(--ink); font-weight: 700; }
 .setup-steps li::marker { color: var(--accent); font-weight: 700; }
 .setup-steps p { color: var(--muted); font-size: .9375rem; }
 .download-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin-block: .6rem; }
-.download { display: inline-flex; align-items: center; min-block-size: 44px; padding: .65rem 1rem; border-radius: 10px; text-decoration: none; background: linear-gradient(135deg,var(--accent-strong),#b06eff); color: #fff; box-shadow: 0 10px 26px rgba(131,76,238,.25); font-weight: 750; }
+.download { display: inline-flex; align-items: center; justify-content: center; inline-size: 14rem; max-inline-size: 100%; min-block-size: 44px; padding: .65rem 1rem; border-radius: 10px; text-decoration: none; background: linear-gradient(135deg,var(--accent-strong),#b06eff); color: #fff; box-shadow: 0 10px 26px rgba(131,76,238,.25); font-weight: 750; }
 .download:hover { background: linear-gradient(135deg,#9c6bff,#bf8aff); }
 .release-meta { color: var(--muted); font-size: .75rem; }
 .release-meta span { display: block; }
@@ -48,8 +47,12 @@ strong { color: var(--ink); font-weight: 700; }
 .instruction-card:active { background: #49345e; }
 .copy-heading { display: block; padding: .55rem .8rem; font-size: .9375rem; font-weight: 650; border-block-end: 1px solid #ffffff12; }
 #agent-instructions { display: block; padding: .75rem .8rem; white-space: pre-line; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.4; color: #e1d5ed; }
-#copy-status { position: absolute; inset-inline: 0; inset-block-end: calc(100% + .4rem); color: var(--ink); font-size: .875rem; z-index: 1; }
-#copy-status:not(:empty) { padding: .4rem .9rem; background: #39284f; border: 1px solid var(--accent); border-radius: 8px; }
+#copy-status,#address-status { position: absolute; inset-inline: 0; inset-block-end: calc(100% + .4rem); color: var(--ink); font-size: .875rem; z-index: 1; }
+#copy-status:not(:empty),#address-status:not(:empty) { padding: .4rem .9rem; background: #39284f; border: 1px solid var(--accent); border-radius: 8px; }
+.address-control { position: relative; display: inline-block; }
+.copy-address { padding: 0 .15rem; min-block-size: 24px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.copy-address:hover { background: #a77cff30; }
+#address-status { inset-inline-start: auto; inline-size: max-content; max-inline-size: min(16rem,75vw); }
 footer,footer nav { display: flex; flex-wrap: wrap; align-items: stretch; }
 footer { border-block-start: 1px solid var(--line); justify-content: space-between; color: var(--muted); font-size: .875rem; }
 footer > span { display: flex; align-items: center; padding: .5rem var(--page-inset); }
