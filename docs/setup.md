@@ -191,7 +191,7 @@ Owner-enabled walkthrough sharing, private durable issue evidence, save-then-cle
 
 Run `npm run dev:popup`, then open [the local preview](http://127.0.0.1:4174/). It serves the actual popup files and refreshes after edits. The View menu simulates disconnected, connected, offline and error states. It makes no bridge requests and grants no permissions. Stop that preview server with Ctrl+C.
 
-In the 2.2.1 review build, **About & setup** holds the extension ID and build details. The dot on the logo identifies connection status through its tooltip and accessible name. The header X closes only the popup. **Disconnect** revokes the authenticated browser session. **Reset offline connection** only clears a stale local connection after confirmation when the bridge cannot be reached.
+In the 2.2.1 review build, click **Connect Vibink to this chat** to copy an agent prompt containing this browser's extension ID. Paste it into your coding agent, then paste its connection string into Vibink and press **Connect**. The logo dot identifies connection status through its tooltip and accessible name; the version tooltip identifies build provenance. The header X closes only the popup. **Disconnect** revokes the authenticated browser session. **Reset offline connection** only clears a stale local connection after confirmation when the bridge cannot be reached.
 
 The old task picker listed bridge processes belonging to open Codex chats, not jobs managed by Vibink. Removing that picker does not stop any chat or bridge. To stop a bridge process, use the owning client's MCP controls. Do not stop another chat's process without the owner's instruction.
 

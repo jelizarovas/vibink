@@ -6,7 +6,7 @@ import { parseConnectionString } from "../extension/connection-string.js";
 
 const valid = "http://127.0.0.1:59645?pin=012345";
 const tick = () => new Promise(resolve => setImmediate(resolve));
-async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid } = {}) {
+async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {} } = {}) {
   const elements = new Map(), calls = [], windowEvents = {};
   let paired = false, closed = false, finishStatus;
   const document = { body: { dataset: {} }, activeElement: null,
@@ -14,7 +14,7 @@ async function harness({ permission = true, pairError = null, configureError = n
       if (!elements.has(selector)) elements.set(selector, {
         value: "", textContent: "", hidden: false, disabled: false, dataset: {}, attrs: {}, handlers: {},
         classList: { toggle() {} }, setAttribute(key,value) { this.attrs[key] = value; },
-        setCustomValidity(value) { this.validationMessage = value; }, focus() { document.activeElement = this; },
+        setCustomValidity(value) { this.validationMessage = value; }, focus() { document.activeElement = this; }, select() { this.selected = true; },
         addEventListener(type,handler) { this.handlers[type] = handler; },
       });
       return elements.get(selector);
@@ -23,7 +23,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   const status = () => ({ ok:true,health:{ok:true},paired,config:{baseUrl:"http://127.0.0.1:59645"} });
   const context = vm.createContext({ document, URL, parseConnectionString,
     window: { close() { closed = true; }, confirm: () => true, addEventListener(type,fn) { windowEvents[type] = fn; } },
-    navigator: { clipboard: { async writeText() {}, readText: clipboard } },
+    navigator: { clipboard: { writeText: writeClipboard, readText: clipboard } },
     chrome: { permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
       runtime: { id: "a".repeat(32), sendMessage(message, callback) {
         calls.push(message);
@@ -125,12 +125,29 @@ test("Paste reads only on click, never connects automatically and preserves newe
   finishPaste(valid); await paste; assert.equal(delayed.input.value, "newer input");
 });
 
-test("popup exposes a single labeled field, compact header controls and collapsed build details", async () => {
+test("agent prompt includes this browser's extension ID and can be copied manually if clipboard access fails", async () => {
+  let copied;
+  const h = await harness({ writeClipboard: async text => { copied = text; } });
+  await h.elements.get("#copy-agent-prompt").handlers.click();
+  assert.match(copied, new RegExp(`extension ID is ${"a".repeat(32)}`));
+  assert.match(copied, /vibink_connection_info/);
+  assert.match(copied, /http:\/\/IP:port\?pin=PIN/);
+  assert.match(copied, /Preserve other authorized extension IDs/);
+  assert.equal(h.elements.get("#prompt-label").textContent, "Prompt copied");
+  assert.equal(h.calls.some(call => call.type === "VIBINK_PAIR"), false);
+  const denied = await harness({ writeClipboard: async () => { throw Error("denied"); } });
+  await denied.elements.get("#copy-agent-prompt").handlers.click();
+  const fallback = denied.elements.get("#agent-prompt-fallback");
+  assert.equal(fallback.hidden, false); assert.equal(fallback.selected, true);
+  assert.equal(fallback.value, copied); assert.equal(denied.document.activeElement, fallback);
+});
+
+test("popup exposes a single labeled field, compact header controls and no build panel", async () => {
   const [html,css,source]=await Promise.all(["popup.html","popup.css","popup.js"].map(file=>readFile(new URL(`../extension/${file}`,import.meta.url),"utf8")));
   assert.equal([...html.matchAll(/<input\b/g)].length,1);
   assert.match(html, /<form[^>]+method="post"/); assert.match(html,/form-action 'none'/);
   assert.match(html,/for="connection-string"/); assert.match(html,/aria-describedby="connection-hint"/);
-  assert.doesNotMatch(html, /find-tasks|local-task|pairing-pin|<details[^>]+open/);
+  assert.doesNotMatch(html, /find-tasks|local-task|pairing-pin|<details|build-origin|build-fingerprint/);
   assert.match(html,/aria-label="Close popup"/); assert.match(html,/aria-label="Help"/); assert.match(html,/aria-label="Vibink on GitHub"/);
   assert.match(html,/id="status-label"[^>]+role="img"/); assert.match(html,/id="installed-version"/);
   assert.match(css,/min-block-size: 48px/); assert.match(css,/:focus-visible/);

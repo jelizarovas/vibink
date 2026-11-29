@@ -8,8 +8,9 @@ const elements = {
   connectedActions: document.querySelector("#connected-actions"),
   connectedAddress: document.querySelector("#connected-address"),
   offlineActions: document.querySelector("#offline-actions"),
-  copyExtensionId: document.querySelector("#copy-extension-id"),
-  extensionId: document.querySelector("#extension-id"),
+  copyAgentPrompt: document.querySelector("#copy-agent-prompt"),
+  promptLabel: document.querySelector("#prompt-label"),
+  promptFallback: document.querySelector("#agent-prompt-fallback"),
   disconnect: document.querySelector("#disconnect"),
   forgetOffline: document.querySelector("#forget-offline"),
   message: document.querySelector("#message"),
@@ -68,7 +69,10 @@ function renderStatus(result) {
   elements.stateTitle.textContent = state === "paired" ? "Your agent is connected" : "Connect your agent";
   elements.stateDescription.textContent = state === "paired"
     ? result.active ? "The toolbar is open on this page." : "Open the toolbar to select and annotate this page."
-    : "Ask your agent to connect Vibink, then paste its connection string.";
+    : "";
+  elements.stateDescription.hidden = state !== "paired";
+  elements.copyAgentPrompt.hidden = state === "paired";
+  if (state === "paired") elements.promptFallback.hidden = true;
   elements.connectedAddress.textContent = displayAddress(result.config?.baseUrl);
   elements.connectedAddress.hidden = state !== "paired";
   elements.form.hidden = state === "paired";
@@ -77,6 +81,7 @@ function renderStatus(result) {
   elements.offlineActions.hidden = state !== "offline" || !result.hasStoredSession;
   elements.forgetOffline.hidden = state !== "offline" || !result.hasStoredSession;
   if (state === "offline" && result.hasStoredSession) {
+    elements.stateDescription.hidden = false;
     elements.stateDescription.textContent = "The connected bridge is offline. Check again or reset this browser's connection.";
   }
   return state;
@@ -138,10 +143,19 @@ elements.input.addEventListener("keydown", (event) => { if (event.isComposing &&
 elements.input.addEventListener("input", () => { revision++; fieldError(); });
 window.addEventListener("pagehide", () => { elements.input.value = ""; });
 
-elements.extensionId.textContent = chrome.runtime.id;
-elements.copyExtensionId.addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(chrome.runtime.id); setMessage("Extension ID copied."); }
-  catch { setMessage("Copy blocked. Select the extension ID and copy it manually.", true); }
+elements.copyAgentPrompt.addEventListener("click", async () => {
+  const prompt = `Connect Vibink to this chat. My Chrome extension ID is ${chrome.runtime.id}. Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.`;
+  try {
+    await navigator.clipboard.writeText(prompt);
+    elements.promptFallback.hidden = true;
+    elements.promptLabel.textContent = "Prompt copied";
+    setMessage("Paste the prompt into your agent.");
+  } catch {
+    elements.promptFallback.value = prompt;
+    elements.promptFallback.hidden = false;
+    elements.promptFallback.focus(); elements.promptFallback.select();
+    setMessage("Copy blocked. Copy the selected prompt manually.", true);
+  }
 });
 
 elements.toggle.addEventListener("click", async () => {

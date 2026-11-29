@@ -23,9 +23,14 @@
       <section id="connection-card" aria-labelledby="state-title" aria-busy="true">
         <div class="connection-copy">
           <h2 id="state-title" class="visually-hidden">Connect your agent</h2>
-          <p id="state-description">Ask your agent to connect Vibink, then paste its connection string.</p>
+          <p id="state-description" hidden></p>
           <p id="connected-address" hidden></p>
         </div>
+        <button id="copy-agent-prompt" type="button" aria-label="Copy connection prompt for your agent" title="Copy connection prompt for your agent">
+          <span id="prompt-label">Connect Vibink to this chat.</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></svg>
+        </button>
+        <textarea id="agent-prompt-fallback" aria-label="Connection prompt to copy" readonly hidden></textarea>
         <form id="connection-form" method="post" novalidate>
           <div class="field">
             <label for="connection-string" class="visually-hidden">Connection string</label>
@@ -47,18 +52,6 @@
         </div>
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </section>
-      <details id="about">
-        <summary>About &amp; setup</summary>
-        <div class="about-copy">
-          <h2>Build</h2>
-          <p id="build-origin"></p>
-          <p id="build-fingerprint"></p>
-        </div>
-        <button id="copy-extension-id" type="button" aria-label="Copy this browser's extension ID">
-          <span class="identity-label">Copy extension ID</span>
-          <code id="extension-id"></code>
-        </button>
-      </details>
     </main>
     <script type="module" src="popup.js"></script>
     <script type="module" src="about.js"></script>

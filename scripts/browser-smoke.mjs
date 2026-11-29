@@ -176,7 +176,7 @@ try {
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   const installedVersion = JSON.parse(await readFile(join(project, "extension", "manifest.json"), "utf8")).version;
   assert.equal(await popup.locator("#installed-version").textContent(), installedVersion);
-  assert.equal(await popup.locator("#build-origin").textContent(), "Development source checkout");
+  assert.equal(await popup.locator("#installed-version").getAttribute("title"), "Development source checkout");
   assert.equal(await popup.getByRole("link", { name: "Vibink on GitHub" }).getAttribute("href"), "https://github.com/jelizarovas/vibink");
   const message = (payload) => popup.evaluate((input) => chrome.runtime.sendMessage(input), payload);
   const bridgeRequests = [];
