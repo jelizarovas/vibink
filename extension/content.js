@@ -155,7 +155,7 @@
   }
 
   function labeledControl({ className, attributes, icon, label }) {
-    return `<button class="${className}" type="button" ${attributes}>${iconSvg(icon)}<span class="vb-control-label">${label}</span></button>`;
+    return `<button class="${className}" type="button" ${attributes}>${iconSvg(icon)}${label ? `<span class="vb-control-label">${label}</span>` : ""}</button>`;
   }
 
   function send(message) {
@@ -546,15 +546,15 @@
     ".vb-proposal-action[data-decision='rejected']{border-color:#fb7185;background:#4c0519}",
     ".vb-proposal-resize{position:absolute;right:-7px;bottom:-7px;display:grid;place-items:center;width:34px;height:34px;border:2px solid #111113;border-radius:9px;background:var(--proposal-color,#a78bfa);color:#111113;cursor:nwse-resize;pointer-events:auto;touch-action:none}",
     "@keyframes vb-proposal-pulse{0%,100%{filter:saturate(.9);opacity:.82}50%{filter:saturate(1.25);opacity:1}}",
-    ".vb-toolbar{position:fixed;top:14px;right:14px;z-index:4;width:128px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid rgba(255,255,255,.14);border-radius:0;background:rgba(17,17,19,.95);box-shadow:0 18px 48px rgba(0,0,0,.34);backdrop-filter:blur(18px);overflow:auto;overscroll-behavior:contain;user-select:none}",
+    ".vb-toolbar{--vb-corner:12px;--vb-header-size:44px;position:fixed;top:14px;right:14px;z-index:4;width:128px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid rgba(255,255,255,.14);border-radius:var(--vb-corner);background:rgba(17,17,19,.95);box-shadow:0 18px 48px rgba(0,0,0,.34);backdrop-filter:blur(18px);overflow:auto;overscroll-behavior:contain;user-select:none}",
     ".vb-toolbar[data-temporary-select='true']{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.24),0 18px 48px rgba(0,0,0,.34)}",
-    ".vb-toolbar-head{display:grid;grid-template-columns:1fr 36px 36px;gap:0;padding:0;border-bottom:1px solid #34343a}",
+    ".vb-toolbar-head{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;border-bottom:1px solid #34343a}",
     ".vb-grip{position:relative;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;height:44px;border-radius:7px;background:#222228;cursor:grab;touch-action:none}",
     ".vb-grip:active{cursor:grabbing}",
     ".vb-logo{display:block;width:22px;height:22px;border-radius:6px}",
-    ".vb-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:99px;background:#52525b;box-shadow:0 0 0 2px rgba(82,82,91,.2)}",
+    ".vb-dot{position:absolute;right:calc(50% - 16px);top:calc(50% - 16px);width:6px;height:6px;border-radius:99px;background:#52525b;box-shadow:0 0 0 2px rgba(82,82,91,.2)}",
     ".vb-dot[data-connected='true']{background:#34d399;box-shadow:0 0 0 2px rgba(52,211,153,.16)}",
-    ".vb-input-mode{position:absolute;left:2px;right:2px;bottom:1px;overflow:hidden;color:#a1a1aa;font:800 6px/1 system-ui;text-align:center;text-overflow:ellipsis;white-space:nowrap}",
+    ".vb-input-mode{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}",
     ".vb-pen-cursor{position:fixed;z-index:3;display:block;width:12px;height:12px;border:2px solid #a1a1aa;border-radius:99px;background:transparent;transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity .08s}",
     ".vb-pen-cursor[data-open='true']{opacity:1}",
     ".vb-pen-cursor .vb-icon{display:none}",
@@ -572,6 +572,11 @@
     ".vb-icon{display:block;width:16px;height:16px;flex:0 0 16px}",
     ".vb-toolbar .vb-icon{width:24px;height:24px;flex:0 0 24px}",
     ".vb-toolbar .vb-tool,.vb-toolbar .vb-action,.vb-toolbar .vb-grip{border-radius:0;padding:4px}",
+    ".vb-toolbar-head>.vb-action,.vb-toolbar-head>.vb-grip{height:var(--vb-header-size);min-height:var(--vb-header-size)}",
+    ".vb-toolbar-head .vb-logo{width:24px;height:24px;flex:0 0 24px}",
+    ".vb-toolbar .vb-grip{border-top-left-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-toolbar [data-action='close']{border-top-right-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-toolbar:has(>.vb-panel-note:empty)>[data-action='record-area']{border-radius:0 0 calc(var(--vb-corner) - 1px) calc(var(--vb-corner) - 1px)}",
     ".vb-toolbar .vb-tool:focus-visible,.vb-toolbar .vb-action:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}",
     ".vb-toolbar-head,.vb-tool-grid,.vb-action-grid{flex-shrink:0}",
     ".vb-action:disabled{opacity:.4;cursor:default}",
@@ -584,7 +589,7 @@
     ".vb-ruler-label[aria-pressed='true']{border-color:#fff}",
     ".vb-ruler-label:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}",
     ".vb-control-label{display:block;max-width:100%;overflow:hidden;color:inherit;font:700 8px/1.1 system-ui;text-align:center;text-overflow:ellipsis;white-space:nowrap}",
-    ".vb-action[data-unread='true']::after{content:'';position:absolute;top:3px;right:5px;width:6px;height:6px;border:2px solid #18181b;border-radius:99px;background:#38bdf8}",
+    ".vb-action[data-unread='true']::after{content:'';position:absolute;top:calc(50% - 18px);right:calc(50% - 18px);width:6px;height:6px;border:2px solid #18181b;border-radius:99px;background:#38bdf8;pointer-events:none}",
     ".vb-color-control{grid-column:1/-1;display:flex;min-height:32px;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:7px;color:#d4d4d8;font:700 8px/1 system-ui;cursor:pointer}",
     ".vb-color-control:hover{background:#2a2a30;color:#fff}",
     ".vb-color{width:20px;height:20px;border:0;padding:1px;border-radius:5px;background:#27272a;cursor:pointer;touch-action:manipulation}",
@@ -609,7 +614,7 @@
     ".vb-text-editor{position:fixed;z-index:2;min-width:180px;height:34px;padding:0 9px;border:2px solid #8b5cf6;border-radius:8px;background:#111113;color:#fff;font:600 13px system-ui;box-shadow:0 8px 28px rgba(0,0,0,.4);pointer-events:auto}",
     ".vb-text-editor[hidden]{display:none}",
     "@media(max-width:420px){.vb-toolbar{top:8px;right:8px;width:128px;max-height:calc(100vh - 16px)}.vb-panel{width:min(270px,calc(100vw - 16px))}.vb-css-field{grid-template-columns:72px 1fr 58px}}",
-    "@media(hover:none) and (pointer:coarse){.vb-toolbar{top:8px;right:8px;width:188px;max-height:calc(100vh - 16px);border-radius:0}.vb-toolbar-head{grid-template-columns:1fr 54px 54px;gap:0;padding:0}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:0;padding:0}.vb-tool,.vb-action{min-height:64px;border-radius:11px}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
+    "@media(hover:none) and (pointer:coarse){.vb-toolbar{--vb-corner:16px;--vb-header-size:64px;top:8px;right:8px;width:188px;max-height:calc(100vh - 16px)}.vb-toolbar-head{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:0;padding:0}.vb-tool,.vb-action{min-height:64px;border-radius:11px}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
   ].join("");
   shadow.append(style);
 
@@ -640,15 +645,16 @@
   toolbar.setAttribute("role", "toolbar");
   toolbar.setAttribute("aria-label", "Vibink drawing tools");
   const feedbackPanelId = `vibink-feedback-${randomUuid()}`;
+  const inputModeId = `vibink-input-mode-${randomUuid()}`;
   const colorPanelId = `vibink-colors-${randomUuid()}`;
   const shapePanelId = `vibink-shapes-${randomUuid()}`;
   let shapeVariant = "rectangle";
   const logoUrl = chrome.runtime.getURL("vibink-mark.svg");
   toolbar.innerHTML = [
     "<div class='vb-toolbar-head'>",
-    `<div class='vb-grip' title='Drag toolbar' aria-label='Drag toolbar'><img class='vb-logo' src='${logoUrl}' alt='' draggable='false'><span class='vb-dot' data-connected='false'></span><span class='vb-input-mode'>READY</span></div>`,
-    labeledControl({ className: "vb-action", attributes: `data-action='info' title='Show assistant feedback' aria-label='Show assistant feedback' aria-controls='${feedbackPanelId}' aria-expanded='false' aria-pressed='false' data-unread='false'`, icon: "info", label: "Info" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='close' title='Hide toolbar — still connected' aria-label='Hide toolbar — still connected'", icon: "close", label: "Hide" }),
+    `<div class='vb-grip' title='Drag toolbar' aria-label='Drag toolbar' aria-describedby='${inputModeId}'><img class='vb-logo' src='${logoUrl}' alt='' draggable='false'><span class='vb-dot' data-connected='false' role='img' aria-label='Vibink bridge disconnected'></span><span class='vb-input-mode' id='${inputModeId}'>READY</span></div>`,
+    labeledControl({ className: "vb-action", attributes: `data-action='info' title='Show assistant feedback' aria-label='Show assistant feedback' aria-controls='${feedbackPanelId}' aria-expanded='false' aria-pressed='false' data-unread='false'`, icon: "info" }),
+    labeledControl({ className: "vb-action", attributes: "data-action='close' title='Hide toolbar — still connected' aria-label='Hide toolbar — still connected'", icon: "close" }),
     "</div>",
     "<div class='vb-tool-grid'>",
     Object.entries(TOOL_META).filter(([tool]) => !["ellipse"].includes(tool)).map(([tool, meta]) => labeledControl({
@@ -852,6 +858,8 @@
 
   function setInfoUnread(unread) {
     infoButton.dataset.unread = String(Boolean(unread));
+    infoButton.title = unread ? "Show assistant feedback — unread updates" : "Show assistant feedback";
+    infoButton.setAttribute("aria-label", infoButton.title);
   }
 
   function setFeedbackPanel(open) {
@@ -988,6 +996,7 @@
     state.bridgeConnected = nextConnected;
     bridgeDot.dataset.connected = String(nextConnected);
     bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Vibink bridge disconnected";
+    bridgeDot.setAttribute("aria-label", bridgeDot.title);
 
     if (nextConnected) {
       if (!wasConnected) statusText.textContent = normalStatus();
@@ -1129,6 +1138,11 @@
     schedulePublish();
   }
 
+  function updateInputMode(label) {
+    inputModeCue.textContent = label;
+    inputModeCue.parentElement.title = `Drag toolbar — ${label.toLowerCase()}`;
+  }
+
   function updateToolUi() {
     toolbar.querySelectorAll("[data-tool]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.tool === state.tool));
@@ -1138,7 +1152,7 @@
     if (stylusButton) stylusButton.setAttribute("aria-pressed", String(stylusEnabled));
     syncCanvasHitTesting();
     if (!temporarySelectTool && !temporaryEraserTool) {
-      inputModeCue.textContent = state.tool === "hand" ? "PAGE" : "PEN / MOUSE";
+      updateInputMode(state.tool === "hand" ? "PAGE" : "PEN / MOUSE");
     }
   }
 
@@ -1151,7 +1165,7 @@
       if (stylusDrawing) return;
       lastPointerType = "touch";
       syncCanvasHitTesting();
-      inputModeCue.textContent = "TOUCH · PAGE";
+      updateInputMode("TOUCH · PAGE");
       penCursor.dataset.open = "false";
       return;
     }
@@ -1165,7 +1179,7 @@
     if (event.pointerType === "pen") {
       registerStylusFromEvent(event);
       const penTool = resolvePointerTool(event) || stylusTool;
-      inputModeCue.textContent = `PEN · ${String(penTool).toUpperCase()}`;
+      updateInputMode(`PEN · ${String(penTool).toUpperCase()}`);
       if (penTool !== "hand") {
         penCursor.style.left = `${event.clientX}px`;
         penCursor.style.top = `${event.clientY}px`;
@@ -1175,7 +1189,7 @@
       }
       return;
     }
-    inputModeCue.textContent = state.tool === "hand" ? "MOUSE · PAGE" : "MOUSE · INK";
+    updateInputMode(state.tool === "hand" ? "MOUSE · PAGE" : "MOUSE · INK");
     penCursor.dataset.open = "false";
   }
 
@@ -2277,7 +2291,7 @@
     state.tool = "eraser";
     toolbar.dataset.temporaryEraser = "true";
     updateToolUi();
-    inputModeCue.textContent = "PEN · ERASER";
+    updateInputMode("PEN · ERASER");
     showToast("Pen eraser active — only your Vibink annotations can be erased.");
     return true;
   }
@@ -2290,7 +2304,7 @@
     state.tool = "select";
     toolbar.dataset.temporarySelect = "true";
     updateToolUi();
-    inputModeCue.textContent = "PEN · SELECT";
+    updateInputMode("PEN · SELECT");
     showToast("Pen button held — temporary Select mode.");
     return true;
   }

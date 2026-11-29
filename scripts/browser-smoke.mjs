@@ -203,7 +203,7 @@ try {
     if (!tab) throw new Error("Fixture tab not found for zoom check.");
     await chrome.tabs.setZoom(tab.id, factor);
   }, { url: page.url(), factor });
-  await runToolbarChecks({ page, cdp, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom });
+  await runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate: () => message({ type: "VIBINK_TOGGLE_ACTIVE" }) });
   await page.reload();
   assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
   await eventually(snapshot, (state) => state.browser.enabled && state.browser.annotations.length === 0, "fresh fixture after toolbar checks");

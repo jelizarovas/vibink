@@ -33,7 +33,7 @@ test("the injected toolbar is a coherent vertical two-column labelled control sy
   for (const action of ["undo", "redo", "stylus", "clear", "diagnostics", "capture", "suggest", "css", "info", "close"]) {
     assert.match(content, new RegExp(`data-action=['"]${action}['"]`));
   }
-  for (const label of ["Undo", "Redo", "Stylus", "Clear", "Errors", "Capture", "Suggest", "CSS", "Info", "Hide", "Color"]) {
+  for (const label of ["Undo", "Redo", "Stylus", "Clear", "Errors", "Capture", "Suggest", "CSS", "Color"]) {
     assert.match(content, new RegExp(`(?:label: "${label}"|<span(?: class='vb-control-label')?>${label}</span>)`));
   }
 
@@ -43,6 +43,9 @@ test("the injected toolbar is a coherent vertical two-column labelled control sy
   assert.match(content, /\.vb-toolbar \.vb-icon\{width:24px;height:24px;flex:0 0 24px/);
   assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)[\s\S]*\.vb-tool,\.vb-action\{min-height:64px/);
   assert.match(content, /\.vb-tool\[data-stylus='true'\]/);
+  assert.match(content, /\.vb-toolbar-head\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(content, /\.vb-toolbar-head \.vb-logo\{width:24px;height:24px/);
+  assert.doesNotMatch(content, /icon: "(?:info|close)", label: "(?:Info|Hide)"/);
   assert.doesNotMatch(content, /\.vb-row\{[^}]*overflow-x:auto/);
 });
 

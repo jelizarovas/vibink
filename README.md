@@ -6,7 +6,7 @@ Vibink is a standalone Chrome extension and local MCP bridge that gives a Codex 
 
 Vibink is local-first and pre-release. It does not add voice to a website, and it is not embedded inside LotPro.
 
-This checkout contains **Vibink 2.1.2**. See [walkthrough intake](docs/walkthrough.md) for private issue evidence and looping GIFs, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls. A source checkout version does not imply a published release.
+This checkout contains **Vibink 2.1.3**. See [walkthrough intake](docs/walkthrough.md) for private issue evidence and looping GIFs, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls. A source checkout version does not imply a published release.
 
 ## The loop
 

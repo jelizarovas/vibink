@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom }) {
+export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate }) {
   async function inspect(attribute, value, fn, args = []) {
     const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
     const node = findNode(root, attribute, value);
@@ -17,6 +17,28 @@ export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, event
   for (const [name, width, height, touch] of [["desktop", 1280, 900, false], ["narrow", 320, 640, false], ["touch", 390, 844, true]]) {
     await page.setViewportSize({ width, height });
     await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: 1 });
+    await eventually(snapshot, (state) => state.browser.viewport.width === width && state.browser.viewport.height === height, `${name}: viewport published`);
+    const headerGeometry = await toolbar(function () {
+      const icons = [this.querySelector(".vb-logo"), this.querySelector("[data-action='info'] .vb-icon"), this.querySelector("[data-action='close'] .vb-icon")];
+      const measure = () => icons.map((icon) => { const r = icon.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: r.width, height: r.height }; });
+      const dot = this.querySelector(".vb-dot");
+      const present = measure(); dot.hidden = true; const absent = measure(); dot.hidden = false;
+      const info = this.querySelector("[data-action='info']");
+      const prior = info.dataset.unread; info.dataset.unread = "true"; const unread = measure();
+      const unreadPosition = getComputedStyle(info, "::after").position; info.dataset.unread = prior;
+      return { present, absent, unread, unreadPosition, badgePosition: getComputedStyle(dot).position,
+        visibleLabels: this.querySelectorAll(".vb-toolbar-head .vb-control-label").length,
+        modeClipped: getComputedStyle(this.querySelector(".vb-input-mode")).clipPath };
+    });
+    report.headerGeometry ||= [];
+    report.headerGeometry.push({ name, ...headerGeometry });
+    assert.deepEqual(headerGeometry.present, headerGeometry.absent, `${name}: connection badge shifts icons`);
+    assert.deepEqual(headerGeometry.present, headerGeometry.unread, `${name}: unread badge shifts icons`);
+    assert.equal(headerGeometry.badgePosition, "absolute"); assert.equal(headerGeometry.unreadPosition, "absolute");
+    assert.equal(headerGeometry.visibleLabels, 0); assert.equal(headerGeometry.modeClipped, "inset(50%)");
+    const headerIcons = headerGeometry.present;
+    for (const icon of headerIcons) { assert.equal(icon.width, 24); assert.equal(icon.height, 24); assert.equal(icon.y, headerIcons[0].y); }
+    assert.ok(Math.abs((headerIcons[1].x - headerIcons[0].x) - (headerIcons[2].x - headerIcons[1].x)) < 1);
     const dimensions = await toolbar(function () {
       const box = this.getBoundingClientRect();
       return { coarse: matchMedia("(pointer:coarse)").matches, width: box.width, left: box.left, right: box.right,
@@ -54,11 +76,15 @@ export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, event
       await page.mouse.move(box.x + 1, box.y + 1);
       const hover = await inspect(attribute, value, function () {
         const r = this.getBoundingClientRect(), css = getComputedStyle(this), root = this.getRootNode();
-        const points = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
-        return { radius: css.borderRadius, background: css.backgroundColor, hovered: this.matches(":hover"), cornersHit: points.every(([x, y]) => root.elementFromPoint(x, y)?.closest("button") === this) };
+        const radii = [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius].map(parseFloat);
+        const inside = radii.map((radius) => Math.max(1, radius * .4));
+        const points = [[r.left + inside[0], r.top + inside[0]], [r.right - inside[1], r.top + inside[1]], [r.left + inside[2], r.bottom - inside[2]], [r.right - inside[3], r.bottom - inside[3]]];
+        return { radii, background: css.backgroundColor, hovered: this.matches(":hover"), cornersHit: points.every(([x, y]) => root.elementFromPoint(x, y)?.closest("button") === this) };
       });
       const hoverLabel = `${name}/${value}: ${JSON.stringify(hover)}`;
-      assert.equal(hover.radius, "0px", hoverLabel); assert.equal(hover.hovered, true, hoverLabel); assert.equal(hover.cornersHit, true, hoverLabel);
+      const outerRadius = touch ? 15 : 11;
+      assert.deepEqual(hover.radii, value === "close" ? [0, outerRadius, 0, 0] : value === "record-area" ? [0, 0, outerRadius, outerRadius] : [0, 0, 0, 0], hoverLabel);
+      assert.equal(hover.hovered, true, hoverLabel); assert.equal(hover.cornersHit, true, hoverLabel);
       if (!touch) assert.equal(hover.background, "rgb(42, 42, 48)", `${name}: hover must fill button corners`);
     }
     await page.screenshot({ path: join(artifacts, `toolbar-hover-${name}.png`) });
@@ -71,6 +97,23 @@ export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, event
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await page.setViewportSize({ width: 1280, height: 900 });
   await eventually(snapshot, (state) => state.browser.viewport.width === 1280, "desktop restored");
+  await tool("vibink_send_message", { message: "Synthetic unread feedback for header verification." });
+  await eventually(() => toolbar(function () { const b = this.querySelector("[data-action='info']"); return b.dataset.unread === "true" && b.getAttribute("aria-label").includes("unread"); }), Boolean, "unread notification and accessible name");
+  await clickShadow(page, cdp, "data-action", "info");
+  assert.equal(await toolbar(function () { const b = this.querySelector("[data-action='info']"); return b.dataset.unread === "false" && b.getAttribute("aria-expanded") === "true"; }), true);
+  await clickShadow(page, cdp, "data-action", "info");
+  const grip = await inspect("class", "vb-grip", function () { const r = this.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const beforeDrag = await toolbar(function () { const r = this.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+  await drag(grip.x, grip.y, grip.x - 80, grip.y + 50);
+  const afterDrag = await toolbar(function () { const r = this.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+  assert.equal(afterDrag.x, beforeDrag.x - 80); assert.equal(afterDrag.y, beforeDrag.y + 50);
+  await drag(grip.x - 80, grip.y + 50, grip.x, grip.y);
+  await toolbar(function () { this.style.left = ""; this.style.top = ""; this.style.right = ""; });
+  await clickShadow(page, cdp, "data-action", "close");
+  await eventually(snapshot, (s) => !s.browser.enabled, "icon-only Hide action");
+  assert.equal((await reactivate()).ok, true);
+  await eventually(snapshot, (s) => s.browser.enabled, "reactivate after Hide");
+  report.checks.push("Header icons align in three equal cells with no visible labels. Connection/unread badge presence does not move icons. Actual unread feedback, Info acknowledgement, drag, and Hide/reopen all passed; outer corner buttons conform only at their exterior corners.");
   assert.equal(await toolbar(function () { return Boolean(this.querySelector("[data-tool='handwriting']")); }), false);
   await page.keyboard.press("w");
   assert.notEqual((await snapshot()).browser.tool, "handwriting");
