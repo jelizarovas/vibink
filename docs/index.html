@@ -6,26 +6,28 @@
   <meta name="description" content="Download Vibink 2.2.0. Give your coding agent browser selections, annotations and visual context through a local MCP bridge.">
   <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css?v=2.2.0-setup-4">
+  <link rel="stylesheet" href="site.css?v=2.2.0-demo-5">
 </head>
 <body>
   <main>
-    <header class="masthead">
-      <div class="header-actions">
-      <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub"><img src="vibink-mark.svg" width="32" height="32" alt=""><span>Vibink<small>2.2.0</small></span></a>
-      <nav aria-label="Project"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.2.0">Release notes</a></nav>
-      </div>
-      <div class="release-meta"><span>Chrome 116+ · Node.js 22</span><a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a></div>
-    </header>
     <div class="workspace">
-      <section class="download-panel" aria-labelledby="release-title">
+      <figure class="product-demo">
+        <img src="assets/vibink-demo.png" width="1000" height="720" alt="Vibink 2.2.0 on a sample project page: the Website refresh card is selected, with an arrow and ruler annotation beside the real Vibink toolbar." fetchpriority="high">
+        <figcaption>Vibink 2.2.0 on a sample page.</figcaption>
+      </figure>
+      <div class="content-column">
+      <section class="intro-panel" aria-labelledby="release-title">
+        <div class="wordmark"><img src="vibink-mark.svg" width="32" height="32" alt=""><span>Vibink<small>2.2.0</small></span></div>
         <h1 id="release-title">Point at the page.<br>Change the code.</h1>
-        <p class="intro">Vibink is a browser extension that shares selected page elements, annotations and visual evidence with your coding agent. Show UI issues instead of describing every detail.</p>
+        <p class="intro">Share page selections, annotations and visual evidence with your coding agent. Show UI issues instead of describing every detail.</p>
       </section>
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Set up</h2>
         <ol class="setup-steps">
-          <li><h3>Load the extension</h3><a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a><p>Extract the ZIP. In <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder. Copy the extension ID.</p></li>
+          <li><h3>Load the extension</h3>
+            <div class="download-row"><a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0</a><div class="release-meta"><span>Chrome 116+ · Node.js 22</span><a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a></div></div>
+            <p>Extract the ZIP. In <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong>. Choose the folder and copy the extension ID.</p>
+          </li>
           <li><h3>Configure the bridge</h3>
             <div class="agent-actions">
               <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
@@ -39,8 +41,9 @@
         </ol>
       </section>
     </div>
-    <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Setup guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Walkthrough guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a></nav></footer>
+    </div>
+    <footer><span>Local-first. Open source.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.2.0">Release notes</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/help.md">Help</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink/blob/main/LICENSE">License</a></nav></footer>
   </main>
-  <script src="site.js?v=2.2.0-setup-4" defer></script>
+  <script src="site.js?v=2.2.0-demo-5" defer></script>
 </body>
 </html>
