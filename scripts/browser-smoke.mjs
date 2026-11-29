@@ -9,6 +9,7 @@ import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runWalkthroughChecks } from "./walkthrough-browser-checks.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE || "", ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
@@ -73,7 +74,7 @@ function rpcClient(child) {
 async function startBridge(extensionId) {
   const child = spawn(process.execPath, [join(project, "bridge", "vibink-bridge.mjs")], {
     cwd: project,
-    env: { ...process.env, VIBINK_EXTENSION_ID: extensionId, VIBINK_EXTENSION_IDS: "", VIBINK_HOST: "127.0.0.1" },
+    env: { ...process.env, LOCALAPPDATA: join(artifacts, "appdata"), VIBINK_EXTENSION_ID: extensionId, VIBINK_EXTENSION_IDS: "", VIBINK_HOST: "127.0.0.1" },
     stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
   });
   bridge = child;
@@ -147,7 +148,7 @@ async function existingChromium() {
 }
 
 try {
-  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "content.js"]) await access(join(project, "extension", name));
+  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"]) await access(join(project, "extension", name));
   const fixture = await readFile(join(project, "tests", "browser-smoke", "fixture.html"));
   server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": request.url === "/favicon.ico" ? "image/x-icon" : "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -158,7 +159,7 @@ try {
   const fixtureUrl = `http://127.0.0.1:${server.address().port}/`;
   context = await chromium.launchPersistentContext(join(artifacts, "profile"), {
     channel: "chromium", executablePath: await existingChromium(), headless: true, viewport: { width: 1280, height: 900 },
-    args: [`--disable-extensions-except=${join(project, "extension")}`, `--load-extension=${join(project, "extension")}`],
+    args: ["--enable-unsafe-extension-debugging", `--disable-extensions-except=${join(project, "extension")}`, `--load-extension=${join(project, "extension")}`],
   });
   context.on("weberror", (event) => errors.push(String(event.error()?.message || "Browser error").slice(0, 240)));
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 10000 });
@@ -171,16 +172,35 @@ try {
   await page.goto(fixtureUrl);
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const installedVersion = JSON.parse(await readFile(join(project, "extension", "manifest.json"), "utf8")).version;
+  assert.equal(await popup.locator("#installed-version").textContent(), `Vibink ${installedVersion}`);
+  assert.equal(await popup.locator("#build-origin").textContent(), "Development source checkout");
+  assert.equal(await popup.getByRole("link", { name: "Vibink on GitHub" }).getAttribute("href"), "https://github.com/jelizarovas/vibink");
   const message = (payload) => popup.evaluate((input) => chrome.runtime.sendMessage(input), payload);
   assert.equal((await message({ type: "VIBINK_CONFIGURE_BRIDGE", baseUrl })).ok, true);
   assert.equal((await message({ type: "VIBINK_PAIR", pin: info.pairingPin })).ok, true);
   await page.bringToFront();
-  const activated = await message({ type: "VIBINK_TOGGLE_ACTIVE" });
-  assert.equal(activated.ok, true, activated.error);
+  if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
+    const actionSession = await context.browser().newBrowserCDPSession();
+    const { targetInfos } = await actionSession.send("Target.getTargets", { filter: [{ type: "tab", exclude: false }] });
+    const targetInfo = targetInfos.find((target) => target.url === page.url());
+    assert.ok(targetInfo, "Fixture tab target not found");
+    await actionSession.send("Extensions.triggerAction", { id: extensionId, targetId: targetInfo.targetId });
+    report.limitations = ["Synthetic desktop Chromium verification; no physical Surface Hub or live Codex voice session tested."];
+  } else {
+    const activated = await message({ type: "VIBINK_TOGGLE_ACTIVE" });
+    assert.equal(activated.ok, true, activated.error);
+  }
   const snapshot = () => tool("vibink_get_state");
   await eventually(snapshot, (state) => state.bridge.browserConnections === 1 && state.browser.viewport?.width > 0, "authenticated HTTP injection");
   report.checks.push("Real extension source injected into the HTTP fixture and published authenticated viewport context.");
   const cdp = await context.newCDPSession(page);
+  if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
+    await runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts });
+    await page.reload();
+    assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+    await eventually(snapshot, (state) => state.browser.enabled && state.browser.target === null, "fresh fixture for regression checks");
+  }
   await clickShadow(page, cdp, "data-tool", "select");
   const targetRect = await page.locator("#smoke-target").boundingBox();
   await page.mouse.click(targetRect.x + targetRect.width / 2, targetRect.y + targetRect.height / 2);
@@ -314,7 +334,18 @@ try {
   assert.equal(denied.ok, false);
   assert.match(denied.error, /regular HTTP and HTTPS/);
   report.checks.push("Restricted Chrome page activation failed with the expected clear message.");
-  report.limitations.push("HTTPS activeTab injection is not verified by this headless popup-message path.");
+  if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
+    const httpsPage = await context.newPage();
+    await httpsPage.route("https://vibink-fixture.test/**", (route) => route.fulfill({ contentType: "text/html", body: fixture }));
+    await httpsPage.goto("https://vibink-fixture.test/");
+    await httpsPage.bringToFront();
+    const browserCdp = await context.browser().newBrowserCDPSession();
+    const { targetInfos } = await browserCdp.send("Target.getTargets", { filter: [{ type: "tab", exclude: false }] });
+    const tabTarget = targetInfos.find((entry) => entry.url === httpsPage.url());
+    await browserCdp.send("Extensions.triggerAction", { id: extensionId, targetId: tabTarget.targetId });
+    await eventually(snapshot, (state) => state.browser.enabled && state.browser.pageUrl.startsWith("https://vibink-fixture.test"), "HTTPS action-click injection");
+    report.checks.push("Action-click injection succeeded on a routed synthetic HTTPS page with real activeTab permission; restricted chrome:// injection was denied.");
+  } else report.limitations.push("HTTPS activeTab injection is not verified by this headless popup-message path.");
   assert.deepEqual(errors, [], "Unexpected browser errors");
   report.checks.push("No fixture page console errors or browser page errors were observed.");
   report.passed = true;

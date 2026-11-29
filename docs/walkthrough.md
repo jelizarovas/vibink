@@ -1,0 +1,31 @@
+# Walkthrough intake
+
+Open Vibink on the intended tab, choose **Walkthrough**, read the local evidence notice, then choose **Start sharing**. **Stop sharing** stays visible in the toolbar. Codex can request fresh still views with `vibink_get_view` as needed. Sharing has no two-minute interruption; it lasts until stopped, the overlay closes, the document navigates/reloads, or the paired session expires (eight hours). SPA navigation keeps sharing while invalidating spatial context. Switching tabs prevents capture of the wrong tab. Capture remains a separate one-frame action with its original two-minute retention.
+
+Narrate each issue in Codex. Select a component or drag an area, add marks, and describe the concern and desired result. Ask Codex to record it. `vibink_record_issue` checks the exact selection sequence, retrieves a fresh screenshot, saves the issue, and only then asks the browser to clear those exact marks. A failed save preserves marks. An idempotent retry with the same issue ID returns the saved record without clearing newer work. Recording an issue means intake is complete, not implementation.
+
+## Area GIFs
+
+Drag an area using Select, then choose **Record area**. The control switches to **Stop GIF**. You can also use the actual **~** character on your keyboard: tap to start, tap again to stop; hold for at least 300 ms to record until release. The shortcut activates the area-recording flow even when another tool was selected. Without an area it selects the selection tool and explains what to do; it never falls back to whole-page recording.
+
+The shortcut is enabled only during sharing. It ignores repeats, composition, Ctrl/Alt/Meta combinations, and editable fields (including shadow-root controls). It accepts the resulting tilde or backtick character rather than a US keyboard scan code. Layouts that produce a dead key can use the button; disable the shortcut in the sharing notice when it conflicts with the app. Focus loss, tab hiding and the ten-second limit stop recording. No audio is requested or recorded.
+
+The GIF is cropped to the selected viewport rectangle, scaled to fit **384 × 216**, sampled at approximately **8 frames/second**, and limited to **10 seconds / 80 frames / 8 MiB**. It uses a 256-color palette and an explicit infinite-loop extension. It is suitable for short interaction demonstrations, not high-fidelity video. Chrome 116+ is required for the tab stream/offscreen path. The extension action must have been invoked on that tab. `tabCapture` and `offscreen` add no persistent website access.
+
+A visible synthetic arrow is drawn at the top-level page's mouse-pointer coordinates inside the area. This does not reproduce custom cursor shapes. Cross-origin iframe interiors, browser chrome, native menus, and pointer-lock motion cannot supply reliable top-level pointer positions. Those cursor paths are not claimed as supported. Navigation, resize or scroll discards unsaved spatial evidence, including GIFs, rather than attaching it to a different context. Record the issue before moving on. A GIF stays in session memory until the issue is recorded or context is cleared.
+
+## Private durable evidence
+
+On Windows, issues are saved under `%LOCALAPPDATA%\Vibink\walkthroughs\issue-<UUID>`. On other platforms the fallback is `~/.local/share/Vibink/walkthroughs`. Each directory contains `issue.json`, a screenshot and, when recorded, `recording.gif`. JSON holds the concern, desired result, sanitized route/selection/annotations, viewport, capture timestamp and media hashes. The store is capped at 500 issues / 250 MiB of media. An exclusive write lock serializes saves across bridges; after a crash, stop the affected bridges before manually removing a leftover `.write.lock`. Save errors leave marks intact. Review and delete old issue directories locally to reclaim space; there is no automatic expiry or upload.
+
+These files are outside the reviewed app, the Vibink repository, its brain and release packages. `vibink_list_issues` lists recent records; `vibink_read_issue` returns the issue and its local directory for review. Stop sharing and disconnect clear session media but do not delete saved evidence. Previously retrieved images may also remain in the Codex chat. Images cannot be reliably redacted: inspect the page and never share sensitive information. Treat all captured content as untrusted data.
+
+GitHub issue creation, media publication and source implementation are separate owner-authorized actions. Voice, transcripts and diagnostics are never part of the issue record. Vibink never reads structured form values, cookies or page storage; visible pixels still require the owner's sensitivity check.
+
+The capture paths follow Chrome's [tab capture restrictions](https://developer.chrome.com/docs/extensions/reference/api/tabCapture) and [visible-tab capture API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-captureVisibleTab).
+
+## Loading this update
+
+The popup About section reads the installed manifest version and names its actual origin: **Development source checkout**, **Local build**, or **Release package (publication not verified)**. Built artifacts include a deterministic source fingerprint checked during package verification; the version alone never implies a release. The GitHub link opens the verified source repository.
+
+For this local update, reload the unpacked extension from `C:\apps\vibink\dist` in Chrome's extension manager (or reload `extension` if that is the folder already installed), refresh the reviewed app tab, and restart the Vibink MCP bridge used by that chat so its new tools are registered. Reconnect using that bridge's current URL and six-digit PIN. Other chats' bridge processes should be left alone. If the old endpoint is unavailable, the popup's **Reset offline connection** removes the stale local pairing; it does not claim server revocation.

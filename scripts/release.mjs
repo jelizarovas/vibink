@@ -422,7 +422,7 @@ async function run() {
 
     runNodeScript("check.mjs");
     runNpmTest();
-    runNodeScript("build.mjs");
+    runNodeScript("build.mjs", ["--release-package"]);
     runNodeScript("verify-package.mjs", ["dist"]);
 
     await mkdir(releasesDirectory, { recursive: true });

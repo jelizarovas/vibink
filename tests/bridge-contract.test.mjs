@@ -38,6 +38,10 @@ const EXPECTED_TOOLS = [
   "vibink_clear_feedback",
   "vibink_list_learnings",
   "vibink_record_learning",
+  "vibink_get_view",
+  "vibink_record_issue",
+  "vibink_list_issues",
+  "vibink_read_issue",
 ];
 
 test("the extension defaults to the loopback bridge with no stored pairing PIN", async () => {
@@ -534,7 +538,7 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.match(background, /disableActiveOverlay\(true, \{ requireBridgeClear: true \}\)/);
   assert.match(background, /cleared\.ignoredAsStale/);
   assert.match(background, /type: "VIBINK_DISABLE",[\s\S]{0,160}pageInstanceId:[\s\S]{0,100}activationEpoch:/);
-  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "content\.js"\]/);
+  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "walkthrough\.js", "content\.js"\]/);
   assert.doesNotMatch(background, /startsWith\("10\."\)|startsWith\("192\.168\."\)/);
   assert.match(content, /pageInstanceId: state\.pageInstanceId/);
   assert.match(content, /captureConsented: Boolean\(state\.captureDataUrl\)/);

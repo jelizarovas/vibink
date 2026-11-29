@@ -86,6 +86,7 @@
   const STORAGE_POSITION = "vibink.toolbar";
   const PAGE_INSTANCE_ID = randomUuid();
   const DEFAULT_STATUS = "Select, draw, or capture. Voice stays in Codex.";
+  let walkthrough = null;
   const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect.";
 
   const state = {
@@ -3030,6 +3031,7 @@
     state.contextRevision += 1;
     state.sequence += 1;
     clearViewportBoundState(options);
+    walkthrough?.invalidate();
     render();
   }
 
@@ -3097,6 +3099,7 @@
       captureConsented: Boolean(state.captureDataUrl),
       captureDataUrl: state.captureDataUrl,
       observedAt: new Date().toISOString(),
+      walkthrough: walkthrough?.summary() || null,
     };
   }
 
@@ -3306,6 +3309,7 @@
     if (!state.enabled || state.activationEpoch !== activationEpoch) return;
     updateBridgeConnection(result.ok, probeRevision);
     if (state.contextRevision !== contextRevision) return;
+    if (result.ok) void walkthrough?.handleCommand(result.walkthroughCommand);
     const incomingRevision = Number(result.feedbackRevision ?? result.revision);
     if (result.ok && !result.unchanged && incomingRevision > state.feedbackRevision) {
       state.feedbackRevision = incomingRevision;
@@ -3379,6 +3383,7 @@
       void pollFeedback();
       showToast("Vibink is live.");
     } else {
+      walkthrough?.stop();
       clearTimeout(feedbackPollTimer);
       stopDiagnostics("");
       clearViewportBoundState();
@@ -3570,6 +3575,9 @@
     event.preventDefault();
     selectOverlayTool(tool);
   }, true);
+
+  walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, shadow, send, pageState, publishState,
+    clearMarks: () => { state.contextRevision++; state.sequence++; clearViewportBoundState(); state.request = null; render(); }, selectTool: selectOverlayTool, showToast, isEditable: eventTargetsEditableControl });
 
   globalThis.__VIBINK__ = {
     toggle,

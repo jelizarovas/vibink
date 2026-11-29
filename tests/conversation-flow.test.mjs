@@ -39,6 +39,7 @@ function gestureHarness() {
     let stylusEnabled = false;
     let stylusTool = "eraser";
     let lastPublishedDrawing = false;
+    let walkthrough = null;
     let temporarySelectPointerId = null;
     let temporaryEraserPointerId = null;
     ${between("function pageState()", "async function publishState")}

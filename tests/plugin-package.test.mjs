@@ -48,8 +48,13 @@ test("the release page points to the matching public release and keeps Vibink br
     readFile(new URL("docs/vibink-mark.svg", root), "utf8"),
     readFile(new URL("extension/vibink-mark.svg", root), "utf8"),
   ]);
-  const escapedVersion = packageJson.version.replaceAll(".", "\\.");
-  assert.match(page, new RegExp(`releases/download/v${escapedVersion}/vibink-${escapedVersion}\\.zip`));
+  // Development version bumps do not authorize publishing or changing public downloads.
+  const download = /releases\/download\/v([0-9]+\.[0-9]+\.[0-9]+)\/vibink-([0-9]+\.[0-9]+\.[0-9]+)\.zip/.exec(page);
+  assert.ok(download);
+  assert.equal(download[1], download[2]);
+  assert.ok(page.includes(`Download ${download[1]}`));
+  assert.ok(page.includes(`releases/tag/v${download[1]}`));
+  assert.ok(packageJson.version.localeCompare(download[1], undefined, { numeric: true }) >= 0);
   assert.match(page, /\$skill-installer Install the skill from/);
   assert.match(page, /github\.com\/jelizarovas\/vibink\/tree\/main\/plugins\/vibink\/skills\/vibink/);
   assert.match(page, /rel="icon" href="vibink-mark\.svg" type="image\/svg\+xml"/);

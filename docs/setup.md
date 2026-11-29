@@ -147,7 +147,7 @@ Stop diagnostics immediately after the current issue is understood. A user denia
 
 ## Screenshot consent
 
-A screenshot requires a click on Vibink's capture control. That click is the explicit consent—there is no second prompt—and it captures only the current visible tab frame for the local session. Vibink must not turn that action into continuing background capture.
+A one-shot screenshot requires a click on Vibink's capture control. That click is the explicit consent—there is no second prompt—and it captures only the current visible tab frame for the local session. Vibink must not turn that action into continuing background capture.
 
 Captured pixels can contain information that structured redaction cannot recognize. Inspect the page first and do not capture customer, employee, financial, medical, authentication, or other sensitive information. Clear the capture after Codex inspects it.
 
@@ -180,3 +180,7 @@ For an authorized workflow publication, the package job records the exact tagged
 - **No diagnostics appear:** diagnostics are off by default; explicitly consent for this session, and remember that only bounded sanitized categories are eligible.
 - **Capture was discarded:** return to the intended visible tab and press Capture again without switching tabs or changing page context during the one-frame capture.
 - **Marks point to stale content:** reload/reselect after navigation, resize, or scroll; Vibink intentionally invalidates old spatial context.
+
+## Walkthrough issue intake
+
+Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.

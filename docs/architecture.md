@@ -158,9 +158,13 @@ The bridge rejects updates for the wrong session and older sequences. Equal-sequ
 ## Deliberate non-goals
 
 - Hosting voice, chat, models, or autonomous coding inside the extension.
-- Persisting a browsing history, transcript, screenshot library, diagnostic archive, or automatic page-derived learning. The only durable brain content is an explicitly owner-confirmed, non-PII reusable learning.
+- Automatically persisting a browsing history, transcript, screenshot library, diagnostic archive, or page-derived learning. Explicitly recorded walkthrough issue evidence is a separate local opt-in. The only durable brain content is an explicitly owner-confirmed, non-PII reusable learning.
 - Providing remote collaboration through a cloud relay.
 - Editing production pages or source code directly from page JavaScript.
 - Circumventing Chrome-protected pages, enterprise policy, CSP, authentication, or browser consent prompts.
 - Silently activating Vibink from a URL flag; the extension-action click remains the temporary `activeTab` consent gesture.
 - Creating or selecting Codex tasks from Chrome in the first universal release. Task-first pairing is the stable default; a future local coordinator may add a human-readable task picker after separate review.
+
+## Walkthrough issue intake
+
+Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
