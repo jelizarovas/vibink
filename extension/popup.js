@@ -7,6 +7,7 @@ const elements = {
   connectionCard: document.querySelector("#connection-card"),
   connectedActions: document.querySelector("#connected-actions"),
   connectedAddress: document.querySelector("#connected-address"),
+  connectedSummary: document.querySelector("#connected-summary"),
   offlineActions: document.querySelector("#offline-actions"),
   copyAgentPrompt: document.querySelector("#copy-agent-prompt"),
   promptActions: document.querySelector("#agent-prompt-actions"),
@@ -91,10 +92,9 @@ function renderStatus(result) {
   elements.statusLabel.title = status;
   elements.stateTitle.classList.toggle("visually-hidden", state !== "paired");
   elements.stateTitle.textContent = state === "paired" ? "Your agent is connected" : "Connect your agent";
-  elements.stateDescription.textContent = state === "paired"
-    ? result.active ? "The toolbar is open on this page." : "Open the toolbar to select and annotate this page."
-    : "";
-  elements.stateDescription.hidden = state !== "paired";
+  elements.stateDescription.textContent = "";
+  elements.stateDescription.hidden = true;
+  elements.connectedSummary.hidden = state !== "paired";
   elements.promptActions.hidden = state === "paired";
   if (state === "paired") showAgentPrompt(false);
   elements.connectedAddress.textContent = displayAddress(result.config?.baseUrl);

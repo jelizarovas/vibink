@@ -22,9 +22,17 @@
       </header>
       <section id="connection-card" aria-labelledby="state-title" aria-busy="true">
         <div class="connection-copy">
+          <div id="connected-summary" hidden>
+            <div class="connected-identity">
+              <svg class="connected-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+              <div class="connected-text">
           <h2 id="state-title" class="visually-hidden">Connect your agent</h2>
-          <p id="state-description" hidden></p>
           <p id="connected-address" hidden></p>
+              </div>
+            </div>
+            <button id="disconnect" type="button" aria-label="Disconnect" title="Disconnect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9m6.4-6.4a9 9 0 1 1-12.8 0"/></svg></button>
+          </div>
+          <p id="state-description" hidden></p>
         </div>
         <div id="agent-prompt-actions">
         <button id="copy-agent-prompt" type="button" aria-label="Copy connection prompt for your agent" title="Copy connection prompt for your agent">
@@ -47,7 +55,6 @@
         </form>
         <div id="connected-actions" hidden>
           <button id="toggle" class="primary" type="button">Open toolbar</button>
-          <button id="disconnect" type="button">Disconnect</button>
         </div>
         <div id="offline-actions" hidden>
           <button id="retry" type="button">Check again</button>
