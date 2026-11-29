@@ -6,46 +6,60 @@
   <meta name="description" content="Download Vibink 2.2.0. Share browser context with Codex, collect private issue evidence, and record selected-area looping GIFs.">
   <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="site.css?v=2.2.0-columns-1">
 </head>
 <body>
   <main>
     <header class="masthead">
-      <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub"><img src="vibink-mark.svg" width="32" height="32" alt="">Vibink</a>
+      <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub"><img src="vibink-mark.svg" width="32" height="32" alt=""><span>Vibink<small>2.2.0</small></span></a>
       <nav aria-label="Project"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.2.0">Release notes</a></nav>
     </header>
     <div class="workspace">
       <section class="download-panel" aria-labelledby="release-title">
-        <p class="version">Vibink 2.2.0</p>
-        <h1 id="release-title">Show Codex<br>what you mean.</h1>
-        <p class="intro">Point, draw, collect issues. Keep the browser context alongside your native Codex conversation.</p>
+
+        <h1 id="release-title">Point at the page.<br>Change the real code.</h1>
+        <p class="intro">Show the component, circle the problem, and let Codex keep the context.</p>
         <div class="download-actions">
           <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a>
           <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a>
         </div>
-        <p class="requirements">Unpacked extension · Chrome 116+<br>Local bridge · Node.js 22 · Codex<br>No Chrome Web Store installation.</p>
-        <p class="update"><strong>Updating?</strong> Replace files in your installed folder, reload Vibink at <code>chrome://extensions</code>, then refresh the app tab. Update the bridge checkout and start a new Codex chat to load its new tools.</p>
+        <p class="requirements">Chrome 116+ · Node.js 22 · Codex<br>Unpacked extension, not a Web Store install.</p>
+        <details class="update"><summary>Updating?</summary><p>Replace the unpacked folder files, reload Vibink in Chrome and refresh the app tab. Update the bridge checkout, then start a fresh Codex chat. Other chats' bridges stay running.</p></details>
       </section>
       <section class="setup" aria-labelledby="setup-title">
-        <h2 id="setup-title">Get connected</h2>
-        <ol>
-          <li><div><h3>Load the extension</h3><p>Extract the ZIP. Open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the extracted folder.</p></div></li>
-          <li><div><h3>Set up the local bridge</h3><p>Clone the repository and register its MCP bridge with Codex using your extension ID. The ZIP contains only the extension.</p><a class="inline-action" href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open bridge setup</a></div></li>
-          <li><div><h3>Pair with your Codex chat</h3><p>Ask Codex to <strong>connect Vibink</strong>. Click Vibink in Chrome and enter that chat's bridge URL and six-digit PIN. Existing bridges stay running.</p></div></li>
-        </ol>
-        <p class="settings"><strong>Connection &amp; version:</strong> open Vibink's extension popup for pairing and About. Use the page toolbar's <strong>Info</strong> control for request and review actions.</p>
+        <h2 id="setup-title">Set up with Codex</h2>
+        <div class="agent-actions">
+          <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
+            <span class="copy-heading" id="copy-title">Copy setup instructions <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/></svg></span>
+            <span id="agent-instructions">Set up Vibink from https://github.com/jelizarovas/vibink.
+
+Follow AGENTS.md and docs/setup.md. Help me load version 2.2.0, register the local bridge with my extension ID, and install the Codex skill.
+
+Connect this chat with its current URL and PIN. Leave other bridges running.</span>
+            <span class="copy-footer">Click anywhere to copy. Paste into Codex.</span>
+          </button>
+          <span id="copy-status" role="status" aria-live="polite"></span>
+        </div>
+        <div class="setup-controls" aria-label="Manual setup steps">
+          <details><summary><span>1</span> Load the extension</summary><p>Extract the ZIP. At <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder.</p></details>
+          <details><summary><span>2</span> Register the bridge</summary><p>The ZIP contains the extension. Clone the repository for the local bridge and register it using your extension ID. <a href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open the setup guide</a>.</p></details>
+          <details><summary><span>3</span> Connect this chat</summary><p>Ask Codex to connect Vibink. In the extension popup, enter its current URL and six-digit PIN. Connection settings and About are in that popup. Request and review controls are in the page toolbar's Info panel.</p></details>
+        </div>
       </section>
-    </div>
     <section class="walkthrough" aria-labelledby="walkthrough-title">
-      <div class="section-heading"><h2 id="walkthrough-title">Walk through now. Fix later.</h2><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Full walkthrough guide</a></div>
+      <div class="section-heading"><h2 id="walkthrough-title">Collect issues</h2></div>
       <div class="walkthrough-steps">
-        <p><strong>Share once.</strong> Choose Walkthrough → Start sharing. Codex can retrieve fresh views until you stop. Reloading or closing the overlay stops sharing.</p>
-        <p><strong>Record each issue.</strong> Select, mark and describe it. Ask Codex to save the evidence; marks clear only after a successful save. Nothing is auto-published.</p>
-        <p><strong>Show the motion.</strong> Select an area, then Record area. Tap tilde to toggle, or hold and release. Looping GIFs: 10 seconds, 8 fps, 384 × 216, synthetic pointer.</p>
+        <p><strong>Share once</strong>Start Walkthrough. Codex can ask for fresh views until you stop.</p>
+        <p><strong>Mark an issue</strong>Select it, add marks, and describe what should change.</p>
+        <p><strong>Save &amp; move on</strong>Ask Codex to save. Marks clear after the evidence is stored.</p>
       </div>
-      <p class="limits">Save before scrolling or navigating. No audio or full DOM, console or network history. Avoid sensitive screens; custom cursors and iframe pointer motion have limits.</p>
+      <div class="recording-note"><strong>Need to show motion?</strong><p>Select an area, then tap tilde to toggle recording, or hold and release.</p><span>Looping GIF · 10 seconds · Pointer included</span></div>
+      <a class="guide-action" href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Walkthrough guide &amp; recording limits</a>
+      <p class="limits">No audio or full page history. Avoid sensitive screens.</p>
     </section>
+    </div>
     <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a><a href="https://github.com/jelizarovas/vibink#toolbar-changes-in-220">Toolbar changes</a></nav></footer>
   </main>
+  <script src="site.js?v=2.2.0-columns-1" defer></script>
 </body>
 </html>
