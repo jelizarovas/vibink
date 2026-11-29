@@ -109,7 +109,7 @@ const SUPPORTED_MCP_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
   "2024-10-07",
 ]);
-const SERVER_VERSION = "2.1.1";
+const SERVER_VERSION = "2.1.2";
 const ALLOWED_TOOLS = new Set([
   "interact",
   "hand",

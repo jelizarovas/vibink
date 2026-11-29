@@ -33,6 +33,35 @@ export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, event
       assert.equal(icon.width, 24, name); assert.equal(icon.height, 24, name); assert.ok(icon.contained, name);
       assert.ok(icon.buttonHeight >= (touch ? 54 : 44)); assert.ok(icon.buttonWidth >= (touch ? 44 : 24));
     }
+    const edges = await toolbar(function () {
+      const r = this.getBoundingClientRect();
+      return [...this.querySelectorAll(".vb-toolbar-head,.vb-tool-grid,.vb-action-grid")].map((group) => {
+        const children = [...group.children].map((item) => item.getBoundingClientRect());
+        const box = group.getBoundingClientRect();
+        return { left: box.left - r.left, right: r.right - box.right,
+          insetLeft: Math.min(...children.map((b) => b.left)) - box.left,
+          insetRight: box.right - Math.max(...children.map((b) => b.right)),
+          insetTop: Math.min(...children.map((b) => b.top)) - box.top };
+      });
+    });
+    for (const edge of edges) {
+      assert.ok(edge.left <= 1 && edge.right <= 1, `${name}: group must reach toolbar border`);
+      assert.equal(edge.insetLeft, 0); assert.equal(edge.insetRight, 0); assert.ok(edge.insetTop <= 1);
+    }
+    for (const [attribute, value] of [["data-tool", "pen"], ["data-action", "color"], ["data-action", "record-area"], ["data-action", "close"]]) {
+      await inspect(attribute, value, function () { this.scrollIntoView({ block: "nearest" }); });
+      const box = await inspect(attribute, value, function () { const r = this.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+      await page.mouse.move(box.x + 1, box.y + 1);
+      const hover = await inspect(attribute, value, function () {
+        const r = this.getBoundingClientRect(), css = getComputedStyle(this), root = this.getRootNode();
+        const points = [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]];
+        return { radius: css.borderRadius, background: css.backgroundColor, hovered: this.matches(":hover"), cornersHit: points.every(([x, y]) => root.elementFromPoint(x, y)?.closest("button") === this) };
+      });
+      const hoverLabel = `${name}/${value}: ${JSON.stringify(hover)}`;
+      assert.equal(hover.radius, "0px", hoverLabel); assert.equal(hover.hovered, true, hoverLabel); assert.equal(hover.cornersHit, true, hoverLabel);
+      if (!touch) assert.equal(hover.background, "rgb(42, 42, 48)", `${name}: hover must fill button corners`);
+    }
+    await page.screenshot({ path: join(artifacts, `toolbar-hover-${name}.png`) });
     await clickShadow(page, cdp, "data-action", "color");
     assert.equal(await toolbar(function () { return this.querySelector("[data-action='color']").getAttribute("aria-expanded"); }), "true");
     await clickShadow(page, cdp, "data-action", "color");
@@ -49,7 +78,7 @@ export async function runToolbarChecks({ page, cdp, snapshot, clickShadow, event
   await clickShadow(page, cdp, "data-annotation-color", "#38bdf8");
   await page.keyboard.press("Escape");
   assert.equal(await toolbar(function () { return this.querySelector("[data-action='color']").getAttribute("aria-expanded"); }), "false");
-  report.checks.push("All toolbar icons rendered at 24×24 CSS px without clipping/overflow on desktop, 320px narrow, and emulated coarse-pointer layouts; Color toggled open/closed in all three. Write and its shortcut are retired.");
+  report.checks.push("All toolbar icons rendered at 24×24 CSS px without clipping/overflow on desktop, 320px narrow, and emulated coarse-pointer layouts. Square buttons reached group edges with zero inset gutters; trusted hover and all four corner hit-tests passed. Color toggled open/closed in all three. Write and its shortcut are retired.");
 
   await clickShadow(page, cdp, "data-tool", "rectangle");
   assert.equal(await toolbar(function () { return this.querySelector("[data-tool='rectangle']").getAttribute("aria-expanded"); }), "false");
