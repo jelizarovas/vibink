@@ -6,33 +6,31 @@
   <meta name="description" content="Download Vibink 2.2.0. Give your coding agent browser selections, annotations and visual context through a local MCP bridge.">
   <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css?v=2.2.0-setup-3">
+  <link rel="stylesheet" href="site.css?v=2.2.0-setup-4">
 </head>
 <body>
   <main>
     <header class="masthead">
+      <div class="header-actions">
       <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub"><img src="vibink-mark.svg" width="32" height="32" alt=""><span>Vibink<small>2.2.0</small></span></a>
       <nav aria-label="Project"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.2.0">Release notes</a></nav>
+      </div>
+      <div class="release-meta"><span>Chrome 116+ · Node.js 22</span><a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a></div>
     </header>
     <div class="workspace">
       <section class="download-panel" aria-labelledby="release-title">
         <h1 id="release-title">Point at the page.<br>Change the code.</h1>
-        <p class="intro">Give your coding agent the browser context for the change you want.</p>
-        <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a>
-        <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a>
-        <p class="requirements">Chrome 116+ · Node.js 22<br>Unpacked extension, not a Web Store install.</p>
+        <p class="intro">Vibink is a browser extension that shares selected page elements, annotations and visual evidence with your coding agent. Show UI issues instead of describing every detail.</p>
       </section>
       <section class="setup" aria-labelledby="setup-title">
-        <h2 id="setup-title">Get connected</h2>
+        <h2 id="setup-title">Set up</h2>
         <ol class="setup-steps">
-          <li><h3>Load the extension</h3><p>Extract the ZIP. In <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder. Copy the extension ID.</p></li>
+          <li><h3>Load the extension</h3><a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a><p>Extract the ZIP. In <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder. Copy the extension ID.</p></li>
           <li><h3>Configure the bridge</h3>
             <div class="agent-actions">
               <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
                 <span class="copy-heading" id="copy-title">Copy to your coding agent</span>
-                <span id="agent-instructions">Set up Vibink 2.2.0 from https://github.com/jelizarovas/vibink using my installed extension ID.
-
-Read AGENTS.md and docs/setup.md. Configure this client's local MCP bridge; the registration script is Codex-specific. Leave other bridges running.</span>
+                <span id="agent-instructions">Set up Vibink 2.2.0 from https://github.com/jelizarovas/vibink with my extension ID. Follow AGENTS.md and docs/setup.md to configure this client's local MCP bridge. The registration script is Codex-specific; keep other bridges running.</span>
               </button>
               <span id="copy-status" role="status" aria-live="polite"></span>
             </div>
@@ -43,6 +41,6 @@ Read AGENTS.md and docs/setup.md. Configure this client's local MCP bridge; the 
     </div>
     <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Setup guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Walkthrough guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a></nav></footer>
   </main>
-  <script src="site.js?v=2.2.0-setup-3" defer></script>
+  <script src="site.js?v=2.2.0-setup-4" defer></script>
 </body>
 </html>
