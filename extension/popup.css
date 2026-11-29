@@ -58,10 +58,11 @@ input:focus-visible,textarea:focus-visible { outline: none; background: #2b2039;
 .header-actions #close-popup { border-start-end-radius: 10px; }
 
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-.connection-entry { display: flex; align-items: stretch; border: 1px solid #82728e; border-radius: 6px; }
-.connection-entry input { flex: 1; inline-size: 0; border: 0; border-radius: 5px 0 0 5px; font-size: 14px; }
+.connection-entry { --field-background: #17111f; display: flex; align-items: stretch; border: 1px solid #82728e; border-radius: 6px; }
+.connection-entry:has(input:focus-visible,#paste-connection:focus-visible) { --field-background: #2b2039; }
+.connection-entry input { flex: 1; inline-size: 0; border: 0; border-radius: 5px 0 0 5px; font-size: 14px; background: var(--field-background); }
 .connection-entry button { flex: 0 0 auto; inline-size: auto; padding: 10px 12px; }
-.connection-entry #paste-connection { display: flex; align-items: center; justify-content: center; }
+.connection-entry #paste-connection { display: flex; align-items: center; justify-content: center; background: var(--field-background); }
 #paste-connection svg { inline-size: 24px; block-size: 24px; }
 .connection-entry #pair { border-end-end-radius: 5px; border-start-end-radius: 5px; }
 .connection-entry:has(input[aria-invalid="true"]) { border-color: #fda4af; }
