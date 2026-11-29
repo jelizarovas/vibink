@@ -19,6 +19,14 @@ test("walkthrough fresh views require browser consent, authenticated acknowledge
     return { status: response.status, body: await response.json() };
   };
   const tool = (name, args = {}) => rpc.call("tools/call", { name, arguments: args });
+  const pendingCommand = async () => {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const command = (await post("/feedback", { afterFeedbackRevision: -1 })).body.walkthroughCommand;
+      if (command) return command;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error("Walkthrough command was not dispatched.");
+  };
   const page = { enabled: true, sessionId: session.sessionId, pageInstanceId: "12345678-1234-1234-1234-123456789abc", activationEpoch: 1,
     contextRevision: 1, sequence: 1, pageUrl: "https://example.test/", route: "/", viewport: { width: 1000, height: 800 }, annotations: [] };
   await post("/browser/state", page);
@@ -26,14 +34,14 @@ test("walkthrough fresh views require browser consent, authenticated acknowledge
   assert.equal((await post("/browser/walkthrough", {}, false)).status, 401);
   await post("/browser/state", { ...page, sequence: 2, walkthrough: { id: "12345678-1234-1234-1234-123456789abc" } });
   const view = tool("vibink_get_view");
-  const command = (await post("/feedback", { afterFeedbackRevision: -1 })).body.walkthroughCommand;
+  const command = await pendingCommand();
   assert.equal(command.kind, "view");
   const envelope = { commandId: command.id, pageInstanceId: page.pageInstanceId, activationEpoch: 1, contextRevision: 1, sequence: 2 };
   assert.equal((await post("/browser/walkthrough", { ...envelope, sequence: 1 })).status, 400);
   assert.equal((await post("/browser/walkthrough", { ...envelope, error: "Synthetic capture failure" })).status, 200);
   assert.equal((await view).isError, true);
   const retry = tool("vibink_get_view");
-  const next = (await post("/feedback", { afterFeedbackRevision: -1 })).body.walkthroughCommand;
+  const next = await pendingCommand();
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ioAAAAASUVORK5CYII=";
   assert.equal((await post("/browser/walkthrough", { ...envelope, commandId: next.id, captureDataUrl: `data:image/png;base64,${png}` })).status, 200);
   const result = await retry;

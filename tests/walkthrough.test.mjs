@@ -4,11 +4,29 @@ import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import vm from "node:vm";
 import { encodeGif, indexedPixels } from "../extension/gif.js";
 import { createEvidenceStore, parseRecording } from "../bridge/evidence-store.mjs";
 import { createWalkthroughCommands, walkthroughContext } from "../bridge/walkthrough.mjs";
 
 const gifUrl = (frames = 2) => `data:image/gif;base64,${Buffer.from(encodeGif(2, 2, Array.from({ length: frames }, (_, i) => ({ pixels: Uint8Array.of(i, 7, 224, 255), delay: 125 })))).toString("base64")}`;
+
+test("late cleanup from an old page cannot stop the successor recording", async () => {
+  let closed = 0, present = false;
+  const owner = { tabId: 2, pageInstanceId: "new-page", activationEpoch: 3 };
+  const context = vm.createContext({ chrome: {
+    runtime: { async sendMessage() { return { ok: true }; } },
+    offscreen: { async hasDocument() { return present; }, async closeDocument() { present = false; closed++; }, async createDocument() { present = true; } },
+    tabs: { async query() { return [{ id: 2 }]; } }, tabCapture: { async getMediaStreamId() { return "synthetic-stream"; } },
+  } });
+  vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace("export function", "function"), context);
+  const controller = context.createRecordingController({ assertActivePage: async () => owner, getBridgeSession: async () => ({}) });
+  await controller.handle({ action: "start", pageInstanceId: owner.pageInstanceId, activationEpoch: owner.activationEpoch }, { tab: { id: 2, windowId: 1 } });
+  await controller.stop({ tabId: 1, pageInstanceId: "old-page", activationEpoch: 2 });
+  assert.equal(closed, 0); assert.equal(present, true);
+  await controller.stop(owner);
+  assert.equal(closed, 1); assert.equal(present, false);
+});
 
 test("GIF output has bounded frames, actual delays, dimensions and infinite looping", () => {
   const gif = parseRecording(gifUrl());

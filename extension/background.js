@@ -161,7 +161,6 @@ function clearBridgeSession(expectedToken) {
 }
 
 async function clearLocalSessionBoundary(expectedToken, { syncAction = true } = {}) {
-  await recording.stop();
   if (!expectedToken) return false;
   const active = await withSessionStorageLock(async () => {
     const stored = await chrome.storage.session.get(BRIDGE_SESSION_KEY);
@@ -171,6 +170,7 @@ async function clearLocalSessionBoundary(expectedToken, { syncAction = true } = 
     return takeActivePage();
   });
   if (active === false) return false;
+  if (active) await recording.stop(active);
   if (active) {
     void chrome.tabs.sendMessage(active.tabId, {
       type: "VIBINK_DISABLE",
