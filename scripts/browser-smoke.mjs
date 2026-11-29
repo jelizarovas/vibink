@@ -182,9 +182,10 @@ try {
   const bridgeRequests = [];
   context.on("request", request => { if (request.url().startsWith(baseUrl)) bridgeRequests.push(request.url()); });
   await popup.locator("#connection-string").fill("http://example.com:59645?pin=123456");
-  await popup.getByRole("button", { name: "Connect", exact: true }).click();
-  assert.equal(await popup.locator("#connection-string").getAttribute("aria-invalid"), "true");
+  assert.equal(await popup.getByRole("button", { name: "Connect", exact: true }).isEnabled(), false);
+  assert.equal(await popup.locator("#message").textContent(), "");
   await popup.locator("#connection-string").fill(info.connectionString);
+  assert.equal(await popup.getByRole("button", { name: "Connect", exact: true }).isEnabled(), true);
   await popup.locator("#connection-string").press("Enter");
   await eventually(() => popup.locator("#status-label").getAttribute("aria-label"), value => value === "Connected", "one-field popup pairing");
   assert.equal(await popup.locator("#connection-string").inputValue(), "");

@@ -79,9 +79,15 @@ test("popup connects only on submit, requests permission first and never persist
 
 test("invalid input, denied permission, configuration failure and expired PIN remain recoverable", async () => {
   const invalid=await harness(); await invalid.submit("https://example.com?pin=123456");
-  assert.equal(invalid.calls.length,1); assert.equal(invalid.input.attrs["aria-invalid"],"true");
-  assert.equal(invalid.document.activeElement,invalid.input);
-  invalid.input.handlers.input(); assert.equal(invalid.input.attrs["aria-invalid"],"false");
+  assert.equal(invalid.calls.length,1); assert.equal(invalid.elements.get("#pair").disabled,true);
+  assert.equal(invalid.elements.get("#message").textContent, "");
+  for (const value of ["", "http://127.0.0.1:59645?pin=12", "http://example.com:59645?pin=123456", valid]) {
+    invalid.input.value = value; invalid.input.handlers.input();
+    assert.equal(invalid.elements.get("#pair").disabled, value !== valid);
+    assert.equal(invalid.elements.get("#message").textContent, "");
+  }
+  invalid.input.value = ""; invalid.input.handlers.input();
+  assert.equal(invalid.elements.get("#pair").disabled, true);
   const denied=await harness({permission:false}); await denied.submit();
   assert.deepEqual(denied.calls.map(c=>c.type),["VIBINK_GET_STATUS","permission"]);
   assert.equal(denied.input.disabled,false); assert.equal(denied.input.value,valid);
@@ -116,6 +122,7 @@ test("Paste reads only on click, never connects automatically and preserves newe
   assert.equal(reads, 0);
   await h.elements.get("#paste-connection").handlers.click();
   assert.equal(h.input.value, valid); assert.equal(reads, 1);
+  assert.equal(h.elements.get("#pair").disabled, false);
   assert.equal(h.calls.some(call => call.type === "VIBINK_PAIR"), false);
   const denied = await harness({ clipboard: async () => { throw Error("denied"); } });
   await denied.elements.get("#paste-connection").handlers.click();

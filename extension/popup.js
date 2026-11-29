@@ -61,10 +61,20 @@ function fieldError(text = "") {
   if (text) elements.input.focus();
 }
 
+function validConnection() {
+  try { return parseConnectionString(elements.input.value); }
+  catch { return null; }
+}
+
+function syncConnectButton() {
+  elements.pair.disabled = busy || !validConnection();
+}
+
 function setBusy(value) {
   busy = value;
   elements.connectionCard.setAttribute("aria-busy", String(value));
   for (const element of [elements.input, elements.paste, elements.pair, elements.disconnect, elements.toggle, elements.retry, elements.forgetOffline]) element.disabled = value;
+  syncConnectButton();
 }
 
 function displayAddress(value) {
@@ -111,9 +121,8 @@ async function refreshStatus() {
 
 async function connect() {
   if (busy) return;
-  let connection;
-  try { connection = parseConnectionString(elements.input.value); }
-  catch (error) { fieldError(error.message); return; }
+  const connection = validConnection();
+  if (!connection) return;
   fieldError();
   revision++;
   setBusy(true);
@@ -144,7 +153,7 @@ elements.paste.addEventListener("click", async () => {
     if (ticket !== revision || busy) return;
     if (text.length > 512) { fieldError("The clipboard is too long. Copy only the connection string from your agent."); return; }
     elements.input.value = text.trim();
-    fieldError(); elements.input.focus();
+    fieldError(); syncConnectButton(); elements.input.focus();
   } catch {
     if (ticket !== revision || busy) return;
     setMessage("Clipboard access is blocked. Paste into the field with Ctrl+V or Command+V.", true);
@@ -154,7 +163,7 @@ elements.paste.addEventListener("click", async () => {
 
 elements.form.addEventListener("submit", (event) => { event.preventDefault(); void connect(); });
 elements.input.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
-elements.input.addEventListener("input", () => { revision++; fieldError(); });
+elements.input.addEventListener("input", () => { revision++; fieldError(); syncConnectButton(); });
 window.addEventListener("pagehide", () => { elements.input.value = ""; });
 
 elements.copyAgentPrompt.addEventListener("click", async () => {
@@ -208,4 +217,5 @@ elements.forgetOffline.addEventListener("click", async () => {
   } finally { setBusy(false); }
 });
 elements.close.addEventListener("click", () => window.close());
+syncConnectButton();
 void refreshStatus();
