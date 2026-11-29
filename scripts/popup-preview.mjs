@@ -31,7 +31,7 @@ for(const tab of tabs){tab.addEventListener('click',()=>select(tab.dataset.view)
 for(const card of cards)for(const button of card.querySelectorAll('button'))button.addEventListener('click',()=>reset(card));
 addEventListener('message',event=>{
   if(event.origin!==location.origin)return;const card=cards.find(card=>card.querySelector('iframe').contentWindow===event.source);if(!card)return;const frame=card.querySelector('iframe');
-  if(event.data?.kind==='popup-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(180,Math.min(2000,event.data.height))+'px';
+  if(event.data?.kind==='popup-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(2,Math.min(2000,event.data.height))+'px';
   if(event.data?.kind==='popup-close'){frame.hidden=true;frame.src='about:blank';card.querySelector('.reopen').hidden=false;}
 });
 select(location.hash.slice(1)||'all');
