@@ -68,10 +68,10 @@ input:focus-visible,textarea:focus-visible { outline: none; background: #2b2039;
 .connection-entry:has(input[aria-invalid="true"]) { border-color: #fda4af; }
 
 /* Keep hit areas fixed while the contents settle into the pressed surface. */
-button,.header-actions a { transition: background-color 140ms ease, color 140ms ease, box-shadow 90ms ease, padding-block 90ms ease; }
+button,.header-actions a { transition: background-color 140ms ease, color 140ms ease, padding-block 90ms ease; }
 .connection-entry button { --press-padding: 10px; }
 .connection-entry #paste-connection:hover:not(:disabled),.connection-entry #paste-connection:focus-visible { background: #392a49; }
-button:not(:disabled):active,.header-actions a:active { padding-block-start: calc(var(--press-padding,12px) + 2px); padding-block-end: calc(var(--press-padding,12px) - 2px); box-shadow: inset 0 2px 5px #0006; }
+button:not(:disabled):active,.header-actions a:active { padding-block-start: calc(var(--press-padding,12px) + 2px); padding-block-end: calc(var(--press-padding,12px) - 2px); }
 @media (prefers-reduced-motion: reduce) {
   button,.header-actions a { transition: none; }
   button:not(:disabled):active,.header-actions a:active { padding-block: var(--press-padding,12px); }
