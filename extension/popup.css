@@ -27,6 +27,9 @@ body[data-connection-state="offline"] .status-dot { background: #fbbf24; }
 #toggle-agent-prompt { display: flex; align-items: center; justify-content: center; inline-size: 48px; flex: 0 0 48px; padding: 12px; }
 #toggle-agent-prompt svg { inline-size: 24px; block-size: 24px; }
 #toggle-agent-prompt[aria-expanded="true"] svg { transform: rotate(180deg); }
+#agent-prompt-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms ease; }
+#agent-prompt-panel[data-expanded="true"] { grid-template-rows: 1fr; }
+.prompt-panel-content { min-block-size: 0; overflow: hidden; }
 #agent-prompt-fallback { display: block; inline-size: calc(100% - 32px); margin: 0 16px; min-block-size: 120px; padding: 12px; border: 1px solid #82728e; border-radius: 6px; clip-path: inset(0 round 6px); background: #17111f; color: inherit; font: inherit; resize: none; scrollbar-width: auto; scrollbar-color: auto; }
 #agent-prompt-fallback::-webkit-scrollbar { width: 6px; height: 6px; }
 #agent-prompt-fallback::-webkit-scrollbar-track { background: #17111f; border-radius: 6px; margin-block: 5px; }
@@ -86,6 +89,7 @@ button,.header-actions a { transition: background-color 140ms ease, color 140ms 
 .connection-entry #paste-connection:hover:not(:disabled),.connection-entry #paste-connection:focus-visible { background: #392a49; }
 button:not(:disabled):active,.header-actions a:active { padding-block-start: calc(var(--press-padding,12px) + 2px); padding-block-end: calc(var(--press-padding,12px) - 2px); }
 @media (prefers-reduced-motion: reduce) {
+  #agent-prompt-panel { transition: none; }
   button,.header-actions a { transition: none; }
   button:not(:disabled):active,.header-actions a:active { padding-block: var(--press-padding,12px); }
 }

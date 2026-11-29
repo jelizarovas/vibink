@@ -14,6 +14,7 @@ const elements = {
   toggleAgentPrompt: document.querySelector("#toggle-agent-prompt"),
   promptLabel: document.querySelector("#prompt-label"),
   promptFallback: document.querySelector("#agent-prompt-fallback"),
+  promptPanel: document.querySelector("#agent-prompt-panel"),
   disconnect: document.querySelector("#disconnect"),
   forgetOffline: document.querySelector("#forget-offline"),
   message: document.querySelector("#message"),
@@ -33,7 +34,9 @@ const agentPrompt = `Connect Vibink to this chat. My Chrome extension ID is ${ch
 elements.promptFallback.value = agentPrompt;
 
 function showAgentPrompt(expanded) {
-  elements.promptFallback.hidden = !expanded;
+  elements.promptPanel.dataset.expanded = String(expanded);
+  elements.promptPanel.inert = !expanded;
+  elements.promptPanel.setAttribute("aria-hidden", String(!expanded));
   elements.toggleAgentPrompt.setAttribute("aria-expanded", String(expanded));
   const label = expanded ? "Hide agent prompt" : "Show agent prompt";
   elements.toggleAgentPrompt.setAttribute("aria-label", label);
@@ -193,7 +196,7 @@ elements.copyAgentPrompt.addEventListener("click", async () => {
     setMessage("Copy blocked. Copy the selected prompt manually.", true);
   }
 });
-elements.toggleAgentPrompt.addEventListener("click", () => showAgentPrompt(elements.promptFallback.hidden));
+elements.toggleAgentPrompt.addEventListener("click", () => showAgentPrompt(elements.promptPanel.inert));
 
 elements.toggle.addEventListener("click", async () => {
   if (busy) return;

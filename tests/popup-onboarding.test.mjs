@@ -12,7 +12,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   const document = { body: { dataset: {} }, activeElement: null,
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, {
-        value: "", textContent: selector === "#prompt-label" ? "Connect Vibink to this chat." : "", hidden: selector === "#agent-prompt-fallback", disabled: false, dataset: {}, attrs: {}, handlers: {},
+        value: "", textContent: selector === "#prompt-label" ? "Connect Vibink to this chat." : "", hidden: false, inert: selector === "#agent-prompt-panel", disabled: false, dataset: {}, attrs: {}, handlers: {},
         classList: { toggle() {} }, setAttribute(key,value) { this.attrs[key] = value; },
         setCustomValidity(value) { this.validationMessage = value; }, focus() { document.activeElement = this; }, select() { this.selected = true; },
         setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
@@ -161,15 +161,17 @@ test("agent prompt includes this browser's extension ID and can be copied manual
   assert.equal(h.elements.get("#prompt-label").textContent, "Prompt copied");
   assert.equal(h.elements.get("#message").textContent, "");
   h.fireTimers(); assert.equal(h.elements.get("#prompt-label").textContent, "Connect Vibink to this chat.");
-  const toggle = h.elements.get("#toggle-agent-prompt"), preview = h.elements.get("#agent-prompt-fallback");
-  toggle.handlers.click(); assert.equal(preview.hidden, false); assert.equal(preview.value, copied);
+  const toggle = h.elements.get("#toggle-agent-prompt"), preview = h.elements.get("#agent-prompt-fallback"), panel = h.elements.get("#agent-prompt-panel");
+  toggle.handlers.click(); assert.equal(panel.inert, false); assert.equal(preview.value, copied);
+  assert.equal(panel.dataset.expanded, "true"); assert.equal(panel.attrs["aria-hidden"], "false");
   assert.equal(toggle.attrs["aria-expanded"], "true");
-  toggle.handlers.click(); assert.equal(preview.hidden, true); assert.equal(toggle.attrs["aria-expanded"], "false");
+  toggle.handlers.click(); assert.equal(panel.inert, true); assert.equal(toggle.attrs["aria-expanded"], "false");
+  assert.equal(panel.dataset.expanded, "false"); assert.equal(panel.attrs["aria-hidden"], "true");
   assert.equal(h.calls.some(call => call.type === "VIBINK_PAIR"), false);
   const denied = await harness({ writeClipboard: async () => { throw Error("denied"); } });
   await denied.elements.get("#copy-agent-prompt").handlers.click();
   const fallback = denied.elements.get("#agent-prompt-fallback");
-  assert.equal(fallback.hidden, false); assert.equal(fallback.selected, true);
+  assert.equal(denied.elements.get("#agent-prompt-panel").inert, false); assert.equal(fallback.selected, true);
   assert.equal(fallback.value, copied); assert.equal(denied.document.activeElement, fallback);
 });
 
