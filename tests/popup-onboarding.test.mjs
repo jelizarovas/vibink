@@ -7,12 +7,12 @@ import { parseConnectionString } from "../extension/connection-string.js";
 const valid = "http://127.0.0.1:59645?pin=012345";
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {} } = {}) {
-  const elements = new Map(), calls = [], windowEvents = {};
+  const elements = new Map(), calls = [], windowEvents = {}, timers = new Set();
   let paired = false, closed = false, finishStatus;
   const document = { body: { dataset: {} }, activeElement: null,
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, {
-        value: "", textContent: "", hidden: false, disabled: false, dataset: {}, attrs: {}, handlers: {},
+        value: "", textContent: selector === "#prompt-label" ? "Connect Vibink to this chat." : "", hidden: selector === "#agent-prompt-fallback", disabled: false, dataset: {}, attrs: {}, handlers: {},
         classList: { toggle() {} }, setAttribute(key,value) { this.attrs[key] = value; },
         setCustomValidity(value) { this.validationMessage = value; }, focus() { document.activeElement = this; }, select() { this.selected = true; },
         addEventListener(type,handler) { this.handlers[type] = handler; },
@@ -22,6 +22,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   };
   const status = () => ({ ok:true,health:{ok:true},paired,config:{baseUrl:"http://127.0.0.1:59645"} });
   const context = vm.createContext({ document, URL, parseConnectionString,
+    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     window: { close() { closed = true; }, confirm: () => true, addEventListener(type,fn) { windowEvents[type] = fn; } },
     navigator: { clipboard: { writeText: writeClipboard, readText: clipboard } },
     chrome: { permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
@@ -40,7 +41,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   vm.runInContext(source, context);
   await tick();
   const input = elements.get("#connection-string");
-  return { elements, calls, document, input, windowEvents, finishStatus:()=>finishStatus(), get closed() { return closed; },
+  return { elements, calls, document, input, windowEvents, finishStatus:()=>finishStatus(), fireTimers() { for (const fn of timers) fn(); timers.clear(); }, get closed() { return closed; },
     async submit(value = valid) { input.value=value; elements.get("#connection-form").handlers.submit({preventDefault(){}}); await tick(); },
   };
 }
@@ -134,6 +135,12 @@ test("agent prompt includes this browser's extension ID and can be copied manual
   assert.match(copied, /http:\/\/IP:port\?pin=PIN/);
   assert.match(copied, /Preserve other authorized extension IDs/);
   assert.equal(h.elements.get("#prompt-label").textContent, "Prompt copied");
+  assert.equal(h.elements.get("#message").textContent, "");
+  h.fireTimers(); assert.equal(h.elements.get("#prompt-label").textContent, "Connect Vibink to this chat.");
+  const toggle = h.elements.get("#toggle-agent-prompt"), preview = h.elements.get("#agent-prompt-fallback");
+  toggle.handlers.click(); assert.equal(preview.hidden, false); assert.equal(preview.value, copied);
+  assert.equal(toggle.attrs["aria-expanded"], "true");
+  toggle.handlers.click(); assert.equal(preview.hidden, true); assert.equal(toggle.attrs["aria-expanded"], "false");
   assert.equal(h.calls.some(call => call.type === "VIBINK_PAIR"), false);
   const denied = await harness({ writeClipboard: async () => { throw Error("denied"); } });
   await denied.elements.get("#copy-agent-prompt").handlers.click();

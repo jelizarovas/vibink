@@ -26,10 +26,13 @@
           <p id="state-description" hidden></p>
           <p id="connected-address" hidden></p>
         </div>
+        <div id="agent-prompt-actions">
         <button id="copy-agent-prompt" type="button" aria-label="Copy connection prompt for your agent" title="Copy connection prompt for your agent">
-          <span id="prompt-label">Connect Vibink to this chat.</span>
+          <span id="prompt-label" aria-live="polite">Connect Vibink to this chat.</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="1"/><path d="M16 8V4H4v12h4"/></svg>
         </button>
+        <button id="toggle-agent-prompt" type="button" aria-label="Show agent prompt" title="Show agent prompt" aria-expanded="false" aria-controls="agent-prompt-fallback"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
         <textarea id="agent-prompt-fallback" aria-label="Connection prompt to copy" readonly hidden></textarea>
         <form id="connection-form" method="post" novalidate>
           <div class="field">

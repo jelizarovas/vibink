@@ -9,6 +9,8 @@ const elements = {
   connectedAddress: document.querySelector("#connected-address"),
   offlineActions: document.querySelector("#offline-actions"),
   copyAgentPrompt: document.querySelector("#copy-agent-prompt"),
+  promptActions: document.querySelector("#agent-prompt-actions"),
+  toggleAgentPrompt: document.querySelector("#toggle-agent-prompt"),
   promptLabel: document.querySelector("#prompt-label"),
   promptFallback: document.querySelector("#agent-prompt-fallback"),
   disconnect: document.querySelector("#disconnect"),
@@ -24,6 +26,18 @@ const elements = {
 };
 let revision = 0;
 let busy = false;
+let copiedTimer;
+const promptLabel = elements.promptLabel.textContent;
+const agentPrompt = `Connect Vibink to this chat. My Chrome extension ID is ${chrome.runtime.id}. Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.`;
+elements.promptFallback.value = agentPrompt;
+
+function showAgentPrompt(expanded) {
+  elements.promptFallback.hidden = !expanded;
+  elements.toggleAgentPrompt.setAttribute("aria-expanded", String(expanded));
+  const label = expanded ? "Hide agent prompt" : "Show agent prompt";
+  elements.toggleAgentPrompt.setAttribute("aria-label", label);
+  elements.toggleAgentPrompt.title = label;
+}
 
 function send(message) {
   return new Promise((resolve) => {
@@ -71,8 +85,8 @@ function renderStatus(result) {
     ? result.active ? "The toolbar is open on this page." : "Open the toolbar to select and annotate this page."
     : "";
   elements.stateDescription.hidden = state !== "paired";
-  elements.copyAgentPrompt.hidden = state === "paired";
-  if (state === "paired") elements.promptFallback.hidden = true;
+  elements.promptActions.hidden = state === "paired";
+  if (state === "paired") showAgentPrompt(false);
   elements.connectedAddress.textContent = displayAddress(result.config?.baseUrl);
   elements.connectedAddress.hidden = state !== "paired";
   elements.form.hidden = state === "paired";
@@ -144,19 +158,19 @@ elements.input.addEventListener("input", () => { revision++; fieldError(); });
 window.addEventListener("pagehide", () => { elements.input.value = ""; });
 
 elements.copyAgentPrompt.addEventListener("click", async () => {
-  const prompt = `Connect Vibink to this chat. My Chrome extension ID is ${chrome.runtime.id}. Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.`;
   try {
-    await navigator.clipboard.writeText(prompt);
-    elements.promptFallback.hidden = true;
+    await navigator.clipboard.writeText(agentPrompt);
+    clearTimeout(copiedTimer);
     elements.promptLabel.textContent = "Prompt copied";
-    setMessage("Paste the prompt into your agent.");
+    copiedTimer = setTimeout(() => { elements.promptLabel.textContent = promptLabel; }, 1800);
+    if (!elements.input.validationMessage) setMessage();
   } catch {
-    elements.promptFallback.value = prompt;
-    elements.promptFallback.hidden = false;
+    showAgentPrompt(true);
     elements.promptFallback.focus(); elements.promptFallback.select();
     setMessage("Copy blocked. Copy the selected prompt manually.", true);
   }
 });
+elements.toggleAgentPrompt.addEventListener("click", () => showAgentPrompt(elements.promptFallback.hidden));
 
 elements.toggle.addEventListener("click", async () => {
   if (busy) return;
