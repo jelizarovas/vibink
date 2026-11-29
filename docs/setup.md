@@ -65,7 +65,7 @@ Do not pass only the new ID: replacement intentionally rewrites Vibink's allowli
 
 `-AllowLan` is an explicit security choice. Use it only on the development host that must accept a browser outlet over a trusted private network. Never port-forward the bridge or allow Node on a Public Windows Firewall profile.
 
-After registration, restart Codex, open the target source repository, create a fresh task, and confirm `vibink` appears in `/mcp`. Ask the task to **Connect Vibink**; the MCP instructions make Codex call `vibink_connection_info` and report that task's exact endpoint and current six-digit PIN.
+After registration, restart Codex, open the target source repository, create a fresh task, and confirm `vibink` appears in `/mcp`. Ask the task to **Connect Vibink**; the MCP instructions make Codex call `vibink_connection_info` and return one `connectionString` containing the exact private address, port and current PIN.
 
 Multiple open Codex tasks each start their own private bridge. The first normally uses port `59645`; later tasks choose a private fallback port and report it through `vibink_connection_info`. Always use the address reported by the intended task rather than guessing or scanning ports.
 
@@ -73,11 +73,11 @@ Multiple open Codex tasks each start their own private bridge. The first normall
 
 1. Open Codex in the source repository you intend to change and start a fresh task.
 2. Start the development server yourself, or explicitly ask Codex to start it, keep its terminal attached, monitor its output, and report the URL after readiness. The target repository's instructions still control whether Codex may run that server.
-3. Say **Connect Vibink**. Codex reports the exact local bridge endpoint and current six-digit PIN.
+3. Say **Connect Vibink**. Codex provides one copyable connection string, `http://IP:port?pin=PIN`. Paste it into Vibink, not the browser address bar.
 4. Open the page you want to discuss. Codex may open the URL when browser control is available and you authorize it.
 5. Click the Vibink extension action. This is the required temporary `activeTab` access gesture; there is no safe URL flag that silently starts the extension.
-6. On first use or after disconnecting, confirm the bridge endpoint in the connection card, enter the PIN from Codex, and choose **Connect** explicitly. On the same computer, **Find local Codex tasks** lets you choose the label reported by Codex before connecting.
-7. After pairing, clicking Vibink while the toolbar is idle opens it directly. When the toolbar is already open on the current tab, the icon opens the management card; choose **Hide Vibink toolbar** to stay paired or **Disconnect from this task** to revoke the session.
+6. On first use or after disconnecting, paste the complete string into **Connection string** and choose **Connect**. There is no task picker or separate PIN field in the 2.2.1 review build.
+7. After pairing, clicking Vibink while the toolbar is idle opens it directly. When the toolbar is already open on the current tab, the icon opens the management card; choose **Hide toolbar** to stay paired or **Disconnect** to revoke the session.
 8. Use the compact vertical labelled toolbar. Select taps one component and drag-selects an area; a second tap on the same component or inside the active area deselects without removing ink. Pen, Highlight, Arrow, Shape, Text, Ruler, and Eraser remain separate tools. Shape activates on the first click; click it again to choose Rectangle, Rounded rectangle, or Circle. On a mouse laptop the toolbar stays dense; Surface Hub / touch-only screens keep the larger targets.
 9. Let Codex inspect Vibink state. Review and authorize source changes using the normal Codex workflow.
 10. Refresh and review. Codex may publish colored assistant marks or one adjustable visual proposal. Proposal approval confirms visual direction only. When Codex asks **Is this good enough?**, choose **Needs tweaks** to keep selection/ink or **Looks good** to clear the current user context while staying paired.
@@ -131,13 +131,13 @@ The development PC runs Codex, the source checkout, and the Vibink Bridge. The S
 
 1. Put the development PC and Surface Hub on the same trusted private network.
 2. Start a fresh native Codex Voice task in the source project you want to change and confirm `vibink` in `/mcp`.
-3. Ask Codex for the exact LAN bridge endpoint and current six-digit PIN.
+3. Ask Codex for the connection string for the exact LAN endpoint.
 4. If Windows Firewall prompts for Node, allow only the **Private networks** profile.
 5. On the Surface Hub, open the web application you want to work on.
-6. Click Vibink. In the primary connection card, confirm the reported endpoint, enter the PIN from Codex, and choose **Connect** explicitly.
+6. Click Vibink, paste the complete LAN connection string, and choose **Connect**.
 7. Use a finger to operate and scroll the page while a pen annotates or selects. Leave Interact selected for mouse and touch; the pen keeps its own tool after it is detected. Supported barrel/eraser signals temporarily switch pen behavior without changing the mouse tool.
 8. Request screenshots or diagnostics only as one-off, visible actions when the structured selection and annotations are insufficient.
-9. **Looks good** clears task-specific user marks/selection but stays paired. When the task should lose access entirely, click Vibink and choose **Disconnect from this task**. The toolbar X only hides and is not Disconnect.
+9. **Looks good** clears task-specific user marks/selection but stays paired. When the task should lose access entirely, click Vibink and choose **Disconnect**. The toolbar X only hides and is not Disconnect.
 
 Use the PC's numeric private IPv4 address, not `localhost`, from the Surface Hub. Use the exact port and current PIN reported by the intended Codex task.
 
@@ -177,7 +177,7 @@ For an authorized workflow publication, the package job records the exact tagged
 - **The icon shows `!`:** click it to open recovery. Confirm the displayed bridge address matches the endpoint from the intended Codex task, then retry or use the explicit offline reset only when that bridge is truly gone.
 - **The Hub cannot reach the bridge:** use the exact numeric private IP and reported port, confirm both devices are on the same private network, and allow Node on the Private firewall profile only.
 - **The popup says the Codex task is using an older bridge:** replacing or reloading the extension does not restart an already-open task's bridge process. Start a fresh Codex task, ask it to **Connect Vibink**, and use that task's newly reported address and PIN.
-- **Pairing fails:** ask Codex for a fresh connection code, enter the current six-digit PIN before it expires, and verify that the popup address exactly matches that task's reported port.
+- **Pairing fails:** ask Codex for a fresh connection string and paste the complete value before its PIN expires.
 - **The overlay cannot control the page:** switch back to Interact mode, then reload and click Vibink again if the page navigated.
 - **No diagnostics appear:** diagnostics are off by default; explicitly consent for this session, and remember that only bounded sanitized categories are eligible.
 - **Capture was discarded:** return to the intended visible tab and press Capture again without switching tabs or changing page context during the one-frame capture.
@@ -186,3 +186,13 @@ For an authorized workflow publication, the package job records the exact tagged
 ## Walkthrough issue intake
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+
+## Preview the popup without bundling
+
+Run `npm run dev:popup`, then open [the local preview](http://127.0.0.1:4174/). It serves the actual popup files and refreshes after edits. The View menu simulates disconnected, connected, offline and error states. It makes no bridge requests and grants no permissions. Stop that preview server with Ctrl+C.
+
+In the 2.2.1 review build, **About & setup** holds the extension ID and build details. The dot on the logo identifies connection status through its tooltip and accessible name. The header X closes only the popup. **Disconnect** revokes the authenticated browser session. **Reset offline connection** only clears a stale local connection after confirmation when the bridge cannot be reached.
+
+The old task picker listed bridge processes belonging to open Codex chats, not jobs managed by Vibink. Removing that picker does not stop any chat or bridge. To stop a bridge process, use the owning client's MCP controls. Do not stop another chat's process without the owner's instruction.
+
+The connection string is pasted data, not a navigation link. The extension separates its PIN before requesting permission or saving the origin, then sends the PIN in the pairing POST body. It clears the field after pairing or when the popup closes. No PIN is saved in browser preferences. Public 2.2.0 builds still use separate address and PIN fields until the review build is released.

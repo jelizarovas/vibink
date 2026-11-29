@@ -3,80 +3,62 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
     <title>Vibink</title>
     <link rel="stylesheet" href="popup.css">
   </head>
   <body data-connection-state="checking">
     <main>
       <header>
-        <img src="vibink-mark.svg" width="40" height="40" alt="">
         <div class="brand">
-          <h1>Vibink</h1>
-          <p>Vibe it. Ink it. Ship it.</p>
+          <span class="brand-mark"><img src="vibink-mark.svg" width="32" height="32" alt=""><span id="status-label" class="status-dot" role="img" aria-label="Checking connection" title="Checking connection"></span></span>
+          <div><h1>Vibink</h1><span id="installed-version"></span></div>
         </div>
-        <div class="status-badge" role="status" aria-live="polite">
-          <span id="status-dot" class="status-dot" aria-hidden="true"></span>
-          <span id="status-label">Checking</span>
-        </div>
+        <nav class="header-actions" aria-label="Popup actions">
+        <a class="github-link" href="https://github.com/jelizarovas/vibink" target="_blank" rel="noopener noreferrer" aria-label="Vibink on GitHub" title="Vibink on GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></a>
+        <a class="help-link" href="https://github.com/jelizarovas/vibink/blob/main/docs/help.md" target="_blank" rel="noopener noreferrer" aria-label="Help" title="Help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2-3 4m.1 3h.01"/></svg></a>
+        <button id="close-popup" type="button" aria-label="Close popup" title="Close popup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </nav>
       </header>
-
-      <section id="connection-card" class="connection-card" aria-labelledby="state-title" aria-busy="true">
-        <p id="state-kicker" class="eyebrow">Checking connection</p>
-        <h2 id="state-title">Checking for Codex</h2>
-        <p id="state-description" class="state-description">This should only take a moment.</p>
-
-        <button id="toggle" class="primary" type="button" hidden>Open Vibink toolbar</button>
-        <button id="disconnect" class="secondary disconnect" type="button" hidden>Disconnect from this task</button>
-
-        <div class="task-picker">
-          <button id="find-tasks" class="secondary" type="button">Find local Codex tasks</button>
-          <label for="local-task" id="local-task-label" hidden>Choose a task</label>
-          <select id="local-task" aria-describedby="task-hint" hidden></select>
-          <p id="task-hint" class="hint">Tasks on this computer appear here. Choose one, then press Connect.</p>
+      <section id="connection-card" aria-labelledby="state-title" aria-busy="true">
+        <div class="connection-copy">
+          <h2 id="state-title" class="visually-hidden">Connect your agent</h2>
+          <p id="state-description">Ask your agent to connect Vibink, then paste its connection string.</p>
+          <p id="connected-address" hidden></p>
         </div>
-
-        <div id="connection-panel" class="connection-panel" hidden>
-          <label for="bridge-url">Connection address from Codex</label>
-          <div class="field-row">
-            <input id="bridge-url" type="url" value="http://127.0.0.1:59645" aria-describedby="bridge-hint" autocomplete="url" spellcheck="false">
-            <button id="save-url" class="compact" type="button">Check address</button>
-          </div>
-            <p id="bridge-hint" class="hint">Use the address shown by Codex. On this computer, you can enter only the reported port number.</p>
-
-          <div id="pairing-panel" class="pairing-panel" hidden>
-            <label for="pairing-pin">PIN</label>
-            <div class="field-row">
-              <input id="pairing-pin" type="text" inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}" value="" placeholder="6-digit PIN" aria-describedby="pin-hint" autocomplete="one-time-code" spellcheck="false">
-              <button id="pair" class="primary compact" type="button">Connect</button>
+        <form id="connection-form" method="post" novalidate>
+          <div class="field">
+            <label for="connection-string" class="visually-hidden">Connection string</label>
+            <p id="connection-hint" class="visually-hidden">Address, port and PIN in one line.</p>
+            <div class="connection-entry">
+            <input id="connection-string" name="connection" type="text" inputmode="url" required maxlength="512" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-invalid="false" aria-describedby="connection-hint" placeholder="http://127.0.0.1:59645?pin=123456">
+            <button id="paste-connection" type="button" aria-label="Paste connection string" title="Paste connection string"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H5v16h14V5h-3M8 11h8m-8 4h5"/></svg></button>
+            <button id="pair" class="primary" type="submit">Connect</button>
             </div>
-            <p id="pin-hint" class="hint">Use the PIN shown by your Codex task, then press Connect.</p>
           </div>
+        </form>
+        <div id="connected-actions" hidden>
+          <button id="toggle" class="primary" type="button">Open toolbar</button>
+          <button id="disconnect" type="button">Disconnect</button>
         </div>
-
-        <button id="retry" class="secondary" type="button" hidden>Check again</button>
-        <button id="forget-offline" class="offline-reset" type="button" hidden>Reset offline connection</button>
+        <div id="offline-actions" hidden>
+          <button id="retry" type="button">Check again</button>
+          <button id="forget-offline" type="button" hidden>Reset offline connection</button>
+        </div>
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </section>
-
-      <section class="device-card" aria-labelledby="device-title">
-        <div class="device-heading">
-          <div>
-            <p class="eyebrow">This browser</p>
-            <h2 id="device-title" class="device-title">Extension ID</h2>
-          </div>
-          <button id="copy-extension-id" class="copy-button" type="button" aria-label="Copy this browser's extension ID">Copy</button>
+      <details id="about">
+        <summary>About &amp; setup</summary>
+        <div class="about-copy">
+          <h2>Build</h2>
+          <p id="build-origin"></p>
+          <p id="build-fingerprint"></p>
         </div>
-        <code id="extension-id"></code>
-        <p class="hint">Codex may ask for this once when you add a new computer or Surface Hub.</p>
-      </section>
-
-      <section class="device-card" aria-label="About Vibink">
-        <h2 id="installed-version" class="device-title">Vibink</h2>
-        <p id="build-origin" class="hint"></p>
-        <p id="build-fingerprint" class="hint"></p>
-        <a href="https://github.com/jelizarovas/vibink" target="_blank" rel="noopener noreferrer">Vibink on GitHub</a>
-      </section>
-      <footer>Vibink stays local. Pixels are shared only through Capture or owner-enabled Walkthrough.</footer>
+        <button id="copy-extension-id" type="button" aria-label="Copy this browser's extension ID">
+          <span class="identity-label">Copy extension ID</span>
+          <code id="extension-id"></code>
+        </button>
+      </details>
     </main>
     <script type="module" src="popup.js"></script>
     <script type="module" src="about.js"></script>

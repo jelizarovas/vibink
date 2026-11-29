@@ -272,6 +272,9 @@ test("pairing rotates after use and connection info cannot reset failed-attempt 
   const repeated = await connectionInfo(rpc);
   assert.match(first.pairingPin, /^[0-9]{6}$/);
   assert.equal(repeated.pairingPin, first.pairingPin);
+  assert.equal(first.connectionString, `${first.bridgeUrl}?pin=${first.pairingPin}`);
+  assert.equal(repeated.connectionString, first.connectionString);
+  assert.ok(first.connectionStrings.every(entry => entry.connectionString === `${entry.url}?pin=${first.pairingPin}`));
   assert.equal(Date.parse(first.pairingExpiresAt) - Date.now() > 4 * 60 * 1000, true);
 
   const firstWrongPin = incorrectPinFor(first.pairingPin);
@@ -283,6 +286,7 @@ test("pairing rotates after use and connection info cannot reset failed-attempt 
   const second = await connectionInfo(rpc);
   assert.match(second.pairingPin, /^[0-9]{6}$/);
   assert.notEqual(second.pairingPin, first.pairingPin);
+  assert.notEqual(second.connectionString, first.connectionString);
   const secondWrongPin = incorrectPinFor(second.pairingPin);
   for (let attempt = 0; attempt < 5; attempt += 1) {
     assert.equal((await pairingRequest(baseUrl, secondWrongPin)).status, 401);

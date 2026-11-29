@@ -108,7 +108,7 @@ Do **not** add `-AllowLan` when Codex and Chrome are on the same laptop. If `vib
 
 Fully restart Codex after registration. Open the source repository you actually want to change—not necessarily the Vibink repository—start a fresh task, confirm `vibink` appears in `/mcp`, and say **Connect Vibink**. The task will report its exact local bridge address, normally `http://127.0.0.1:59645`; another open Codex task may cause it to use a different reported port.
 
-Start the target application's development server using that application's own README, then open its local URL in Chrome. Click Vibink on that ordinary HTTP/HTTPS page. Choose **Find local Codex tasks**, select the task label reported by Codex, and choose **Connect** with the six-digit PIN shown by that Codex task. The PIN expires after five minutes and rotates after a successful connection. The reported bridge address remains available as a manual fallback and for an explicitly configured LAN connection. Discovery does not pair automatically.
+Start the target application's development server using that application's own README, then open its local URL in Chrome. Click Vibink on that ordinary HTTP/HTTPS page. In the 2.2.1 review build, paste the agent's entire connection string into the one **Connection string** field and choose **Connect**. The PIN expires after five minutes and rotates after a successful connection. The string contains the exact private address, port and PIN. Public 2.2.0 downloads still use separate address and PIN fields.
 
 Now select or mark the page and speak in the same Codex task. Codex reads the paired visual context, edits the source in the target repository through its normal tools, and the application's hot reload—or a browser refresh—shows the tweak on that same laptop.
 
@@ -124,12 +124,12 @@ Detailed desktop, multi-device, and Surface Hub steps are in [Setup](docs/setup.
 
 1. Open Codex in the source repository you want to change and start a new task.
 2. Start the development server yourself, or explicitly ask Codex to start it, keep its terminal attached, monitor its output, and report the ready URL. Repository-specific instructions still win.
-3. Ask Codex to **Connect Vibink**. Codex reports the exact bridge address and current six-digit PIN for that task.
+3. Ask Codex to **Connect Vibink**. Codex provides one copyable connection string for that chat.
 4. Open the development URL. Codex may open it when browser control is available and you authorize that action.
-5. Click the Vibink extension icon. If setup opens, confirm the reported address, enter the PIN from Codex, and choose **Connect**. On later paired visits, clicking the icon opens an idle toolbar directly.
+5. Click the Vibink extension icon. If setup opens, paste the connection string and choose **Connect**. On later paired visits, clicking the icon opens an idle toolbar directly.
 6. Start native Codex Voice, draw, measure, write, or select what you mean, and iterate. Use Info for assistant output and proposal/completion decisions; Suggest opens the visual-draft flow and CSS opens the selected-component draft editor.
 
-While the toolbar is open on the current tab, clicking Vibink opens its management card: choose **Hide Vibink toolbar** to clear the visible page context while staying paired, or **Disconnect from this task** to revoke the task session. The toolbar X is also Hide, not Disconnect.
+While the toolbar is open on the current tab, clicking Vibink opens its management card: choose **Hide toolbar** to clear the visible page context while staying paired, or **Disconnect** to revoke the task session. The toolbar X is also Hide, not Disconnect.
 
 The extension click remains manual because it is Chrome's temporary `activeTab` permission gesture. A URL flag must not silently activate Vibink, capture the page, or enable diagnostics.
 
@@ -204,3 +204,5 @@ Vibink records selected visual evidence, not a full DOM, console or network hist
 Toolbar icons are 24 CSS pixels, with square internal buttons and edge-reaching hit/hover areas. Only exterior corners follow the toolbar's rounded outline. The icon-only title bar aligns the drag/link, Info and Hide controls; status and unread badges do not shift the icons. Accessible names and tooltips remain available.
 
 **Color** toggles its palette open and closed. Click **Shape** to activate it, then click again to choose a rectangle, rounded rectangle or circle; Arrow remains separate. Rulers use fewer ticks and viewport-bounded labels, and can be selected and deleted with the Delete control or keyboard. Eraser still removes ruler marks. The former Write/transcription workflow has been removed; Text annotations remain.
+
+For popup UI work, run `npm run dev:popup` and open [the live local preview](http://127.0.0.1:4174/). It refreshes from source files and simulates connection states without touching real bridges.

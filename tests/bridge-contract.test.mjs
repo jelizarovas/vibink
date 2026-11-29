@@ -545,7 +545,9 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.match(content, /const shared = await publishState\(true\)/);
   assert.match(content, /state\.captureDataUrl = null/);
   assert.match(content, /diagnosticsEnabled: state\.diagnosticsEnabled/);
-  assert.match(popup, /isPrivateHostname\(url\.hostname\)/);
+  assert.match(popup, /parseConnectionString\(elements\.input\.value\)/);
+  const connectionParser = await readFile(new URL("../extension/connection-string.js", import.meta.url), "utf8");
+  assert.match(connectionParser, /isPrivateHostname\(url\.hostname\)/);
 });
 
 test("content state clears privacy-bound context and preserves host-page interaction", async () => {

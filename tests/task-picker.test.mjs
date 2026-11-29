@@ -96,32 +96,3 @@ test("discovery rejects remote endpoints, expired leases and oversized directory
   oversized = true;
   await assert.rejects(h.api.findLocalTasks(), /too large/);
 });
-
-test("a delayed popup status response cannot overwrite a task the owner just selected", async () => {
-  const elements = new Map();
-  const makeElement = () => ({ value: "", hidden: false, disabled: false, dataset: {}, handlers: {},
-    classList: { toggle() {} }, setAttribute() {}, focus() {}, append() {}, replaceChildren() {},
-    addEventListener(type, handler) { this.handlers[type] = handler; } });
-  const document = { body: makeElement(), activeElement: null,
-    querySelector(selector) {
-      if (!elements.has(selector)) elements.set(selector, makeElement());
-      return elements.get(selector);
-    }, createElement: makeElement };
-  let finishStatus;
-  const context = vm.createContext({ document, URL, console, window: { close() {} },
-    chrome: { runtime: { id: "a".repeat(32), sendMessage(message, callback) {
-      if (message.type === "VIBINK_GET_STATUS") finishStatus = callback;
-      if (message.type === "VIBINK_FIND_TASKS") callback({ ok: true, tasks: [{ taskId, baseUrl: endpoint, label: "Task aaaaaa" }] });
-    } } } });
-  const source = (await readFile(new URL("../extension/popup.js", import.meta.url), "utf8"))
-    .replace(/^import .*;\r?\n/gm, "");
-  vm.runInContext(`const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:59645'; const DEFAULT_PAIRING_PIN = '';\n${source}`, context);
-  await elements.get("#find-tasks").handlers.click();
-  elements.get("#local-task").value = taskId;
-  elements.get("#local-task").handlers.change();
-  finishStatus({ ok: true, config: { baseUrl: "http://127.0.0.1:59645" }, health: { ok: true }, paired: false });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(elements.get("#bridge-url").value, endpoint);
-  assert.equal(document.body.dataset.connectionState, "ready");
-  assert.match(elements.get("#message").textContent, /Task aaaaaa selected/);
-});
