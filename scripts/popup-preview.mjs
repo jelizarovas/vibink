@@ -31,7 +31,6 @@ for(const tab of tabs){tab.addEventListener('click',()=>select(tab.dataset.view)
 for(const card of cards)for(const button of card.querySelectorAll('button'))button.addEventListener('click',()=>reset(card));
 addEventListener('message',event=>{
   if(event.origin!==location.origin)return;const card=cards.find(card=>card.querySelector('iframe').contentWindow===event.source);if(!card)return;const frame=card.querySelector('iframe');
-  if(event.data?.kind==='popup-height'&&Number.isFinite(event.data.height))frame.style.height=Math.max(2,Math.min(2000,event.data.height))+'px';
   if(event.data?.kind==='popup-close'){frame.hidden=true;frame.src='about:blank';card.querySelector('.reopen').hidden=false;}
 });
 select(location.hash.slice(1)||'all');
@@ -47,7 +46,9 @@ else if(message.type==='VIBINK_TOGGLE_ACTIVE'){if(view==='restricted')result={ok
 else if(['VIBINK_DISCONNECT','VIBINK_FORGET_OFFLINE_SESSION'].includes(message.type)){paired=false;active=false;if(view==='offline')view='ready';}
 else if(message.type==='VIBINK_FIND_TASKS')result={ok:true,tasks:[]};callback(result);if(message.type==='VIBINK_GET_STATUS')queueMicrotask(primeErrorPreview);},120)},permissions:{request:async()=>view!=='denied',contains:async()=>true}};
 window.close=()=>parent.postMessage({kind:'popup-close'},location.origin);
-new ResizeObserver(()=>parent.postMessage({kind:'popup-height',height:Math.ceil(document.querySelector('main').getBoundingClientRect().height)+2},location.origin)).observe(document.querySelector('main'));`;
+// Same-origin preview: fit the frame before paint. Posting the height to the
+// parent deferred the resize and briefly introduced scrollbars during expansion.
+new ResizeObserver(()=>{const frame=window.frameElement;if(frame)frame.style.height=(Math.ceil(document.querySelector('main').getBoundingClientRect().height)+2)+'px';}).observe(document.querySelector('main'));`;
 
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
