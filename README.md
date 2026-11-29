@@ -150,7 +150,7 @@ Start a new Codex task after installation so the skill is available. The skill t
 - **Share diagnostics:** one explicit opt-in for a bounded, sanitized diagnostic snapshot.
 - **Turn off overlay:** stops browser-state sharing and clears viewport-bound page context, but does not claim to revoke the paired server session.
 - **Disconnect this session:** sends an authenticated revocation request to the bridge, clears the bridge's in-memory session state/capture/feedback, then clears the extension session credential and disables the overlay.
-- **Reset offline connection:** appears only when a stored browser credential exists but its bridge is unreachable. After an explicit warning it clears the browser-side credential and overlay, while stating that server revocation could not be confirmed.
+- **Offline recovery:** public 2.2.0 offers **Reset offline connection**. In the 2.2.1 review build, paste a fresh connection string and press **Connect**; it rechecks the old bridge and asks before clearing an unreachable browser-side connection. Neither path claims to revoke an unreachable server session.
 
 Vibink does not read cookies, saved passwords, browser storage, authorization headers, or page form values into its context. Do not use capture or diagnostics on a page containing sensitive personal, customer, employee, financial, medical, or authentication data.
 

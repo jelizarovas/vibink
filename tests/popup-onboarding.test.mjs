@@ -6,9 +6,10 @@ import { parseConnectionString } from "../extension/connection-string.js";
 
 const valid = "http://127.0.0.1:59645?pin=012345";
 const tick = () => new Promise(resolve => setImmediate(resolve));
-async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {} } = {}) {
+async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {}, offline = false, confirmReset = true, resetError = null, recovered = false, disconnectError = null } = {}) {
   const elements = new Map(), calls = [], windowEvents = {}, timers = new Set();
   let paired = false, closed = false, finishStatus;
+  let bridgeOffline = offline, storedSession = offline, statusReads = 0;
   const document = { body: { dataset: {} }, activeElement: null,
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, {
@@ -21,10 +22,10 @@ async function harness({ permission = true, pairError = null, configureError = n
       return elements.get(selector);
     },
   };
-  const status = () => ({ ok:true,health:{ok:true},paired,config:{baseUrl:"http://127.0.0.1:59645"} });
+  const status = () => { if (++statusReads > 1 && recovered) bridgeOffline = false; return { ok:true,health:{ok:!bridgeOffline},hasStoredSession:storedSession,paired,config:{baseUrl:"http://127.0.0.1:59645"} }; };
   const context = vm.createContext({ document, URL, parseConnectionString,
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
-    window: { close() { closed = true; }, confirm: () => true, addEventListener(type,fn) { windowEvents[type] = fn; } },
+    window: { close() { closed = true; }, confirm() { calls.push({type:"confirm"}); return confirmReset; }, addEventListener(type,fn) { windowEvents[type] = fn; } },
     navigator: { clipboard: { writeText: writeClipboard, readText: clipboard } },
     chrome: { permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
       runtime: { id: "a".repeat(32), sendMessage(message, callback) {
@@ -32,7 +33,8 @@ async function harness({ permission = true, pairError = null, configureError = n
         if (message.type === "VIBINK_GET_STATUS") { if (delayedStatus) finishStatus=()=>callback(status()); else callback(status()); }
         else if (message.type === "VIBINK_CONFIGURE_BRIDGE") callback(configureError ? {ok:false,error:configureError} : {ok:true});
         else if (message.type === "VIBINK_PAIR") { if (!pairError) paired = true; callback(pairError ? {ok:false,error:pairError} : {ok:true}); }
-        else if (message.type === "VIBINK_DISCONNECT") { paired=false; callback({ok:true}); }
+        else if (message.type === "VIBINK_DISCONNECT") { if (!disconnectError) paired=false; callback(disconnectError ? {ok:false,error:disconnectError} : {ok:true}); }
+        else if (message.type === "VIBINK_FORGET_OFFLINE_SESSION") { if (!resetError) { storedSession=false; bridgeOffline=false; } callback(resetError ? {ok:false,error:resetError} : {ok:true}); }
         else if (message.type === "VIBINK_TOGGLE_ACTIVE") callback({ok:false,error:"Open an ordinary webpage."});
         else callback({ok:true});
       } },
@@ -66,16 +68,17 @@ test("popup connects only on submit, requests permission first and never persist
   h.input.value=valid; h.input.handlers.input(); await tick();
   assert.deepEqual(h.calls.map(c=>c.type),["VIBINK_GET_STATUS"]);
   await h.submit();
-  assert.deepEqual(h.calls.slice(1).map(c=>c.type),["permission","VIBINK_CONFIGURE_BRIDGE","VIBINK_PAIR","VIBINK_TOGGLE_ACTIVE"]);
-  assert.equal(h.calls[2].baseUrl,"http://127.0.0.1:59645");
-  assert.equal(h.calls[3].pin,"012345");
+  assert.deepEqual(h.calls.slice(1).map(c=>c.type),["permission","VIBINK_GET_STATUS","VIBINK_CONFIGURE_BRIDGE","VIBINK_PAIR","VIBINK_TOGGLE_ACTIVE"]);
+  assert.equal(h.calls[3].baseUrl,"http://127.0.0.1:59645");
+  assert.equal(h.calls[4].pin,"012345");
   assert.equal(JSON.stringify(h.calls[1]).includes("012345"),false);
-  assert.equal(JSON.stringify(h.calls[2]).includes("012345"),false);
+  assert.equal(JSON.stringify(h.calls[3]).includes("012345"),false);
   assert.equal(h.input.value,"");
   assert.equal(h.document.body.dataset.connectionState,"paired");
   assert.equal(h.elements.get("#connected-actions").hidden,false);
   assert.equal(h.elements.get("#connection-form").hidden,true);
-  assert.match(h.elements.get("#message").textContent,/Connected/);
+  assert.equal(h.elements.get("#message").textContent,"");
+  assert.equal(h.elements.get("#prompt-label").textContent,"Page restricted. Get help.");
 });
 
 test("invalid input, denied permission, configuration failure and expired PIN remain recoverable", async () => {
@@ -96,9 +99,54 @@ test("invalid input, denied permission, configuration failure and expired PIN re
   assert.equal(failed.calls.some(c=>c.type==="VIBINK_PAIR"),false);
   assert.match(failed.elements.get("#message").textContent,/revoked/);
   const expired=await harness({pairError:"The PIN has expired"}); await expired.submit();
-  assert.match(expired.elements.get("#message").textContent,/expired/);
+  assert.match(expired.elements.get("#prompt-label").textContent,/expired/);
+  assert.equal(expired.elements.get("#message").textContent, "");
   assert.equal(expired.input.disabled,false); assert.equal(expired.input.value,valid);
   expired.windowEvents.pagehide(); assert.equal(expired.input.value,"");
+});
+
+test("Connect handles offline recovery with confirmation and a guarded reset, without extra action buttons", async () => {
+  const h = await harness({offline:true});
+  assert.equal(h.elements.get("#prompt-label").textContent, "Bridge offline. Get a new connection.");
+  await h.submit();
+  assert.deepEqual(h.calls.slice(1).map(c=>c.type), ["permission","VIBINK_GET_STATUS","confirm","VIBINK_FORGET_OFFLINE_SESSION","VIBINK_CONFIGURE_BRIDGE","VIBINK_PAIR","VIBINK_TOGGLE_ACTIVE"]);
+  const cancel = await harness({offline:true,confirmReset:false}); await cancel.submit();
+  assert.equal(cancel.calls.some(c=>c.type==="VIBINK_FORGET_OFFLINE_SESSION"),false);
+  assert.equal(cancel.calls.some(c=>c.type==="VIBINK_CONFIGURE_BRIDGE"),false);
+  assert.equal(cancel.input.value,valid);
+  const refused = await harness({offline:true,resetError:"Bridge is reachable. Use Disconnect."}); await refused.submit();
+  assert.equal(refused.calls.some(c=>c.type==="VIBINK_PAIR"),false);
+  assert.equal(refused.calls.some(c=>c.type==="VIBINK_CONFIGURE_BRIDGE"),false);
+  const online = await harness({offline:true,recovered:true}); await online.submit();
+  assert.equal(online.calls.some(c=>c.type==="confirm"||c.type==="VIBINK_FORGET_OFFLINE_SESSION"),false);
+  assert.equal(online.calls.some(c=>c.type==="VIBINK_PAIR"),true);
+});
+
+test("recovery prompts include the current problem, match expanded text, and preserve existing pairing on restricted pages", async () => {
+  for (const scenario of [
+    { options:{offline:true}, problem:/local bridge is unreachable/ },
+    { options:{pairError:"The PIN has expired"}, submit:true, problem:/pairing PIN expired/ },
+    { options:{permission:false}, submit:true, problem:/denied Vibink permission/ },
+    { options:{}, submit:true, problem:/Chrome blocked its toolbar/ },
+    { options:{disconnectError:"Bridge not reachable"}, submit:true, disconnect:true, problem:/could not confirm disconnection/ },
+  ]) {
+    let copied;
+    const h = await harness({...scenario.options, writeClipboard: async value => { copied=value; }});
+    if (scenario.submit) await h.submit();
+    if (scenario.disconnect) await h.elements.get("#disconnect").handlers.click();
+    await h.elements.get("#copy-agent-prompt").handlers.click();
+    assert.match(copied,scenario.problem);
+    assert.equal(copied,h.elements.get("#agent-prompt-fallback").value);
+    assert.match(copied,/extension ID is a{32}/);
+    assert.equal(copied.includes("012345"),false);
+    h.fireTimers(); assert.notEqual(h.elements.get("#prompt-label").textContent,"Prompt copied");
+    if (scenario.problem.source.includes("Chrome blocked")) {
+      assert.match(copied,/Keep the current pairing/);
+      assert.doesNotMatch(copied,/Call vibink_connection_info/);
+      assert.equal(h.document.body.dataset.connectionState,"paired");
+    }
+    if (scenario.disconnect) assert.equal(h.document.body.dataset.connectionState,"paired");
+  }
 });
 
 test("late status never overwrites typed credentials and Close does not disconnect", async () => {
@@ -180,7 +228,7 @@ test("popup exposes a single labeled field, compact header controls and no build
   assert.equal([...html.matchAll(/<input\b/g)].length,1);
   assert.match(html, /<form[^>]+method="post"/); assert.match(html,/form-action 'none'/);
   assert.match(html,/for="connection-string"/); assert.match(html,/aria-describedby="connection-hint"/);
-  assert.doesNotMatch(html, /find-tasks|local-task|pairing-pin|<details|build-origin|build-fingerprint/);
+  assert.doesNotMatch(html, /find-tasks|local-task|pairing-pin|<details|build-origin|build-fingerprint|offline-actions|forget-offline|id="retry"/);
   assert.match(html,/aria-label="Close popup"/); assert.match(html,/aria-label="Help"/); assert.match(html,/aria-label="Vibink on GitHub"/);
   assert.match(html,/id="status-label"[^>]+role="img"/); assert.match(html,/id="installed-version"/);
   assert.match(css,/min-block-size: 48px/); assert.match(css,/:focus-visible/);

@@ -32,7 +32,6 @@
             </div>
             <button id="disconnect" type="button" aria-label="Disconnect" title="Disconnect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9m6.4-6.4a9 9 0 1 1-12.8 0"/></svg></button>
           </div>
-          <p id="state-description" hidden></p>
         </div>
         <div id="agent-prompt-actions">
         <button id="copy-agent-prompt" type="button" aria-label="Copy connection prompt for your agent" title="Copy connection prompt for your agent">
@@ -57,10 +56,6 @@
         </form>
         <div id="connected-actions" hidden>
           <button id="toggle" class="primary" type="button">Open toolbar</button>
-        </div>
-        <div id="offline-actions" hidden>
-          <button id="retry" type="button">Check again</button>
-          <button id="forget-offline" type="button" hidden>Reset offline connection</button>
         </div>
         <p id="message" class="message" role="status" aria-live="polite"></p>
       </section>

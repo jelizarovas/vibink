@@ -8,7 +8,6 @@ const elements = {
   connectedActions: document.querySelector("#connected-actions"),
   connectedAddress: document.querySelector("#connected-address"),
   connectedSummary: document.querySelector("#connected-summary"),
-  offlineActions: document.querySelector("#offline-actions"),
   copyAgentPrompt: document.querySelector("#copy-agent-prompt"),
   promptActions: document.querySelector("#agent-prompt-actions"),
   toggleAgentPrompt: document.querySelector("#toggle-agent-prompt"),
@@ -16,12 +15,9 @@ const elements = {
   promptFallback: document.querySelector("#agent-prompt-fallback"),
   promptPanel: document.querySelector("#agent-prompt-panel"),
   disconnect: document.querySelector("#disconnect"),
-  forgetOffline: document.querySelector("#forget-offline"),
   message: document.querySelector("#message"),
   paste: document.querySelector("#paste-connection"),
   pair: document.querySelector("#pair"),
-  retry: document.querySelector("#retry"),
-  stateDescription: document.querySelector("#state-description"),
   stateTitle: document.querySelector("#state-title"),
   statusLabel: document.querySelector("#status-label"),
   toggle: document.querySelector("#toggle"),
@@ -29,9 +25,10 @@ const elements = {
 let revision = 0;
 let busy = false;
 let copiedTimer;
-const promptLabel = elements.promptLabel.textContent;
-const agentPrompt = `Connect Vibink to this chat. My Chrome extension ID is ${chrome.runtime.id}. Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.`;
-elements.promptFallback.value = agentPrompt;
+const defaultPromptLabel = elements.promptLabel.textContent;
+let promptLabel = defaultPromptLabel;
+const connectionInstructions = "Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.";
+let agentPrompt;
 
 function showAgentPrompt(expanded) {
   elements.promptPanel.dataset.expanded = String(expanded);
@@ -57,6 +54,32 @@ function setMessage(text = "", error = false) {
   elements.message.classList.toggle("error", error);
 }
 
+function setPromptLabel(text = defaultPromptLabel, context = "Connect Vibink to this chat.", instructions = connectionInstructions) {
+  clearTimeout(copiedTimer);
+  promptLabel = text;
+  elements.promptLabel.textContent = text;
+  agentPrompt = `${context} My Chrome extension ID is ${chrome.runtime.id}. ${instructions}`;
+  elements.promptFallback.value = agentPrompt;
+}
+
+function pairingError(text = "") {
+  if (/pin.*expired|expired.*pin/i.test(text)) {
+    setPromptLabel("PIN expired. Get a new connection.", "Vibink could not connect because the pairing PIN expired. Help me get a fresh connection string.");
+    setMessage();
+  } else if (/pin|pairing code/i.test(text)) {
+    setPromptLabel("PIN not accepted. Get a new connection.", "Vibink rejected the pairing PIN. Help me get the current connection string for this chat.");
+    setMessage();
+  } else setMessage(text || "Could not connect. Try again.", true);
+}
+
+function showToolbarError(text = "") {
+  if (/ordinary webpage|cannot access|chrome:\/\/|restricted|extensions gallery/i.test(text)) {
+    elements.promptActions.hidden = false;
+    setPromptLabel("Page restricted. Get help.", "Vibink is connected, but Chrome blocked its toolbar on this page.", "Keep the current pairing. Help me open a normal HTTP(S) application page and click Vibink there. Do not bypass Chrome's restricted-page protections or stop other chats' bridges.");
+    setMessage();
+  } else setMessage(text || "Could not open the toolbar.", true);
+}
+
 function fieldError(text = "") {
   elements.input.setCustomValidity(text);
   elements.input.setAttribute("aria-invalid", String(Boolean(text)));
@@ -77,7 +100,7 @@ function syncConnectButton() {
 function setBusy(value) {
   busy = value;
   elements.connectionCard.setAttribute("aria-busy", String(value));
-  for (const element of [elements.input, elements.paste, elements.pair, elements.disconnect, elements.toggle, elements.retry, elements.forgetOffline]) element.disabled = value;
+  for (const element of [elements.input, elements.paste, elements.pair, elements.disconnect, elements.toggle]) element.disabled = value;
   syncConnectButton();
 }
 
@@ -95,8 +118,6 @@ function renderStatus(result) {
   elements.statusLabel.title = status;
   elements.stateTitle.classList.toggle("visually-hidden", state !== "paired");
   elements.stateTitle.textContent = state === "paired" ? "Your agent is connected" : "Connect your agent";
-  elements.stateDescription.textContent = "";
-  elements.stateDescription.hidden = true;
   elements.connectedSummary.hidden = state !== "paired";
   elements.promptActions.hidden = state === "paired";
   if (state === "paired") showAgentPrompt(false);
@@ -105,12 +126,9 @@ function renderStatus(result) {
   elements.form.hidden = state === "paired";
   elements.connectedActions.hidden = state !== "paired";
   elements.toggle.textContent = result.active ? "Hide toolbar" : "Open toolbar";
-  elements.offlineActions.hidden = state !== "offline" || !result.hasStoredSession;
-  elements.forgetOffline.hidden = state !== "offline" || !result.hasStoredSession;
   if (state === "offline" && result.hasStoredSession) {
-    elements.stateDescription.hidden = false;
-    elements.stateDescription.textContent = "The connected bridge is offline. Check again or reset this browser's connection.";
-  }
+    setPromptLabel("Bridge offline. Get a new connection.", "Vibink lost its connection: the local bridge is unreachable. Help me restore the bridge and reconnect this browser.");
+  } else setPromptLabel();
   return state;
 }
 
@@ -119,7 +137,7 @@ async function refreshStatus() {
   const result = await send({ type: "VIBINK_GET_STATUS" });
   if (ticket !== revision) return;
   renderStatus(result);
-  if (result.actionError) setMessage(`The toolbar could not open here. ${result.actionError}`, true);
+  if (result.actionError) showToolbarError(result.actionError);
 }
 
 async function connect() {
@@ -132,19 +150,28 @@ async function connect() {
   try {
     // Request from the submit gesture, before any asynchronous message or network call.
     const granted = await chrome.permissions.request({ origins: [connection.originPattern] });
-    if (!granted) { setMessage("Connection access was not allowed. Press Connect to try again.", true); return; }
+    if (!granted) {
+      setPromptLabel("Permission denied. Get help.", "Chrome denied Vibink permission to access the private bridge address. Help me retry Connect and allow the required permission, without broadening website access.");
+      setMessage(); return;
+    }
     setMessage("Connecting…");
+    const current = await send({ type: "VIBINK_GET_STATUS" });
+    if (current.hasStoredSession && !current.health?.ok) {
+      if (!window.confirm("The bridge is offline, so its session cannot be revoked. Replace this browser's connection? The old session remains until the bridge stops or the session expires.")) { setMessage(); return; }
+      const reset = await send({ type: "VIBINK_FORGET_OFFLINE_SESSION" });
+      if (!reset.ok) { setMessage(reset.error || "Could not replace the connection. Try Connect again.", true); return; }
+    }
     const configured = await send({ type: "VIBINK_CONFIGURE_BRIDGE", baseUrl: connection.baseUrl });
     if (!configured.ok) { setMessage(configured.error || "Could not change the connection.", true); return; }
     const paired = await send({ type: "VIBINK_PAIR", pin: connection.pin });
-    if (!paired.ok) { setMessage(paired.error || "Ask your agent for a fresh connection string.", true); return; }
+    if (!paired.ok) { pairingError(paired.error); return; }
     elements.input.value = "";
     renderStatus({ ok: true, health: { ok: true }, paired: true, config: { baseUrl: connection.baseUrl } });
     const opened = await send({ type: "VIBINK_TOGGLE_ACTIVE" });
     if (opened.ok) { window.close(); return; }
-    setMessage(`Connected. ${opened.error || "Open the toolbar on an ordinary webpage."}`, true);
+    showToolbarError(opened.error);
   } catch {
-    setMessage("Could not connect. Reopen Vibink and try the current connection string again.", true);
+    setMessage("Could not connect. Try Connect again.", true);
   } finally { setBusy(false); }
 }
 
@@ -203,7 +230,7 @@ elements.toggle.addEventListener("click", async () => {
   setBusy(true);
   try {
     const result = await send({ type: "VIBINK_TOGGLE_ACTIVE" });
-    if (result.ok) window.close(); else setMessage(result.error || "Could not open the toolbar.", true);
+    if (result.ok) window.close(); else showToolbarError(result.error);
   } finally { setBusy(false); }
 });
 
@@ -213,26 +240,16 @@ elements.disconnect.addEventListener("click", async () => {
   try {
     const result = await send({ type: "VIBINK_DISCONNECT" });
     await refreshStatus();
-    setMessage(result.ok ? "Disconnected." : result.error || "Could not disconnect. Try again.", !result.ok);
+    if (result.ok) setMessage("Disconnected.");
+    else {
+      elements.promptActions.hidden = false;
+      setPromptLabel("Disconnect failed. Get help.", "Vibink could not confirm disconnection of its browser session. Help me recover safely before reconnecting; do not assume the old session was revoked.");
+      setMessage();
+    }
   } finally { setBusy(false); }
 });
 
-elements.retry.addEventListener("click", async () => {
-  if (busy) return;
-  setBusy(true); setMessage();
-  try { await refreshStatus(); } finally { setBusy(false); }
-});
-
-elements.forgetOffline.addEventListener("click", async () => {
-  if (busy || !window.confirm("The bridge is offline, so its session cannot be revoked. Reset this browser's connection? The old session remains until the bridge stops or the session expires.")) return;
-  revision++; setBusy(true);
-  try {
-    const result = await send({ type: "VIBINK_FORGET_OFFLINE_SESSION" });
-    if (result.ok) elements.input.value = "";
-    await refreshStatus();
-    setMessage(result.ok ? "Offline connection reset." : result.error || "Could not reset the connection.", !result.ok);
-  } finally { setBusy(false); }
-});
 elements.close.addEventListener("click", () => window.close());
+setPromptLabel();
 syncConnectButton();
 void refreshStatus();
