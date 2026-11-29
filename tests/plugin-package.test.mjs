@@ -55,7 +55,9 @@ test("the release page points to the matching public release and keeps Vibink br
   assert.ok(page.includes(`Download ${download[1]}`));
   assert.ok(page.includes(`releases/tag/v${download[1]}`));
   assert.ok(packageJson.version.localeCompare(download[1], undefined, { numeric: true }) >= 0);
-  assert.match(page, /github\.com\/jelizarovas\/vibink#install-the-codex-skill/);
+  assert.match(page, /github\.com\/jelizarovas\/vibink\/blob\/main\/docs\/help\.md/);
+  const help = await readFile(new URL("docs/help.md", root), "utf8");
+  assert.match(help, /github\.com\/jelizarovas\/vibink#install-the-codex-skill/);
   assert.match(page, /rel="icon" href="vibink-mark\.svg" type="image\/svg\+xml"/);
   assert.match(page, /<img src="vibink-mark\.svg" width="32" height="32" alt="">/);
   assert.equal(pageMark, extensionMark);
