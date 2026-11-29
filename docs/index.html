@@ -6,7 +6,7 @@
   <meta name="description" content="Download Vibink 2.2.0. Give your coding agent browser selections, annotations and visual context through a local MCP bridge.">
   <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css?v=2.2.0-simple-2">
+  <link rel="stylesheet" href="site.css?v=2.2.0-setup-3">
 </head>
 <body>
   <main>
@@ -16,37 +16,33 @@
     </header>
     <div class="workspace">
       <section class="download-panel" aria-labelledby="release-title">
-        <h1 id="release-title">Point at the page.<br>Change the real code.</h1>
+        <h1 id="release-title">Point at the page.<br>Change the code.</h1>
         <p class="intro">Give your coding agent the browser context for the change you want.</p>
         <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a>
         <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a>
         <p class="requirements">Chrome 116+ · Node.js 22<br>Unpacked extension, not a Web Store install.</p>
       </section>
-      <section class="agent-setup" aria-label="Agent instructions">
-        <div class="agent-actions">
-          <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
-            <span class="copy-heading" id="copy-title">Copy for your coding agent</span>
-            <span id="agent-instructions">Set up Vibink from https://github.com/jelizarovas/vibink.
-
-Read AGENTS.md and docs/setup.md. Help me load version 2.2.0 and configure its local MCP bridge with my extension ID for this client. The guide's registration script is for Codex; use the appropriate configuration for other clients.
-
-Connect this chat with its current bridge URL and PIN. Leave other bridges running.</span>
-          </button>
-          <span id="copy-status" role="status" aria-live="polite"></span>
-        </div>
-      </section>
       <section class="setup" aria-labelledby="setup-title">
-        <h2 id="setup-title">Setup</h2>
+        <h2 id="setup-title">Get connected</h2>
         <ol class="setup-steps">
-          <li><h3>Load the extension</h3><p>Extract the ZIP. At <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder.</p></li>
-          <li><h3>Configure the bridge</h3><p>Clone the repository and register its local MCP bridge with your extension ID. <a href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open the setup guide</a>.</p></li>
-          <li><h3>Connect</h3><p>Ask your coding agent to connect Vibink. Enter the bridge URL and six-digit PIN in the extension popup, where you will also find connection settings and About.</p></li>
+          <li><h3>Load the extension</h3><p>Extract the ZIP. In <code>chrome://extensions</code>, enable <strong>Developer mode → Load unpacked</strong> and choose that folder. Copy the extension ID.</p></li>
+          <li><h3>Configure the bridge</h3>
+            <div class="agent-actions">
+              <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
+                <span class="copy-heading" id="copy-title">Copy to your coding agent</span>
+                <span id="agent-instructions">Set up Vibink 2.2.0 from https://github.com/jelizarovas/vibink using my installed extension ID.
+
+Read AGENTS.md and docs/setup.md. Configure this client's local MCP bridge; the registration script is Codex-specific. Leave other bridges running.</span>
+              </button>
+              <span id="copy-status" role="status" aria-live="polite"></span>
+            </div>
+          </li>
+          <li><h3>Connect</h3><p>Ask your agent to connect Vibink. Enter its bridge URL and six-digit PIN in the extension popup.</p></li>
         </ol>
-        <p class="client-support">Codex setup is tested. Other MCP clients need their own configuration.</p>
       </section>
     </div>
-    <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Walkthrough guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a></nav></footer>
+    <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Setup guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Walkthrough guide</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a></nav></footer>
   </main>
-  <script src="site.js?v=2.2.0-simple-2" defer></script>
+  <script src="site.js?v=2.2.0-setup-3" defer></script>
 </body>
 </html>
