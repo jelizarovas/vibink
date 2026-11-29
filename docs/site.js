@@ -7,7 +7,7 @@ async function copyInstructions(target) {
   const text = target.innerText.trim();
   try {
     await navigator.clipboard.writeText(text);
-    message = "Copied. Paste into your Codex chat.";
+    message = "Copied.";
   } catch {
     const range = document.createRange();
     range.selectNodeContents(target);
