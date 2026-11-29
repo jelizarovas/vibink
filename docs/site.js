@@ -4,13 +4,16 @@ let lastMessage = "";
 async function copyInstructions(target) {
   clearTimeout(timer);
   let message;
+  const text = target.innerText.trim();
   try {
-    await navigator.clipboard.writeText(target.value);
+    await navigator.clipboard.writeText(text);
     message = "Copied. Paste into your Codex chat.";
   } catch {
-    document.getElementById("agent-details").open = true;
-    target.focus();
-    target.select();
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
     message = "Copy blocked. Instructions selected; press Ctrl+C or Command+C.";
   }
   if (message === lastMessage) message += "\u00a0";
