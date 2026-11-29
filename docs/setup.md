@@ -187,9 +187,15 @@ For an authorized workflow publication, the package job records the exact tagged
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
 
-## Preview the popup without bundling
+## Preview the UI without bundling
 
-Run `npm run dev:popup`, then open [the local preview](http://127.0.0.1:4174/). It serves the actual popup files and refreshes after edits. State tabs show individual previews; **All states** shows them together in a responsive grid. Each preview has its own Reset control. Error states use synthetic input to show the actual popup's error UI automatically. The preview makes no bridge requests and grants no permissions. Stop that preview server with Ctrl+C.
+Run `npm run dev`, then open [the local preview](http://127.0.0.1:4174/). `npm run dev:popup` remains an alias. The server binds only to loopback, serves allowlisted source files, and refreshes open previews after edits. Stop it with Ctrl+C.
+
+- **[Popup](http://127.0.0.1:4174/popup):** individual state tabs or All states, with Reset per card. Error states automatically exercise the real popup using synthetic connection input.
+- **[Toolbar](http://127.0.0.1:4174/toolbar):** real extension toolbar on a sample workspace. Compare Ready, Pen, Shape options, Colors, Agent feedback and Bridge offline. Draw, select, drag the toolbar and open its panels. Reset restores each fixture. Chrome transport and storage are mocked in memory: no bridge requests, permissions, screenshots, recordings or saved evidence. Capture/record actions report that they need the installed extension. Walkthrough sharing can be explored but remains simulated.
+- **[Launch website](http://127.0.0.1:4174/website):** actual `docs/` page with available-space, desktop, tablet and mobile views, or All sizes. Fixed viewports scale visually to fit their cards; **Open full page** gives an unscaled view. Copy actions and external download/documentation links remain real. Website release text still describes the published extension.
+
+The routes are development tooling only and are not copied into the extension package or public website. Toolbar presets cover common UI states, not end-to-end Chrome/MCP verification.
 
 In the 2.2.1 review build, click **Connect Vibink to this chat** to copy an agent prompt containing this browser's extension ID. The same row offers a fresh connection when the bridge is offline or a PIN expires. Paste the prompt into your coding agent, then paste its connection string into Vibink and press **Connect**. The logo dot identifies connection status through its tooltip and accessible name; the version tooltip identifies build provenance. The header X closes only the popup. **Disconnect** revokes the authenticated browser session. Connect rechecks an old offline connection and asks before clearing it; the bridge rejects that reset if it has become reachable.
 

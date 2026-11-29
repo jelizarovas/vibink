@@ -205,4 +205,4 @@ Toolbar icons are 24 CSS pixels, with square internal buttons and edge-reaching 
 
 **Color** toggles its palette open and closed. Click **Shape** to activate it, then click again to choose a rectangle, rounded rectangle or circle; Arrow remains separate. Rulers use fewer ticks and viewport-bounded labels, and can be selected and deleted with the Delete control or keyboard. Eraser still removes ruler marks. The former Write/transcription workflow has been removed; Text annotations remain.
 
-For popup UI work, run `npm run dev:popup` and open [the live local preview](http://127.0.0.1:4174/). It refreshes from source files and simulates connection states without touching real bridges.
+Run `npm run dev` for the persistent [local UI preview](http://127.0.0.1:4174/): [Popup](http://127.0.0.1:4174/popup), [Toolbar](http://127.0.0.1:4174/toolbar), and [Launch website](http://127.0.0.1:4174/website). Tabs and an All states/sizes grid compare live source views without bundling. `npm run dev:popup` remains an alias. See [dev preview details](docs/setup.md#preview-the-ui-without-bundling).

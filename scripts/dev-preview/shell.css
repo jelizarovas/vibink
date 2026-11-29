@@ -1,0 +1,23 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0d0a13;color:#f7f4ff;font:16px/1.5 system-ui}
+.intro{padding:16px}h1{font-size:18px;margin:0}p{margin:0;color:#b8b1c9;font-size:14px}
+nav,[role=tablist]{display:flex;flex-wrap:wrap;border-bottom:1px solid #47394f}
+button,a{font:inherit;min-height:44px;padding:10px 16px;background:transparent;border:0;color:#c5bdcf;cursor:pointer;transition:background-color 140ms ease,padding-block 90ms ease}
+a{display:inline-flex;align-items:center;text-decoration:none}
+button:hover,button:focus-visible,a:hover,a:focus-visible{outline:none;background:#ffffff16;color:#fff}
+button:active,a:active{padding-block:12px 8px}
+[role=tab][aria-selected=true]{background:#7135c8;color:#fff}nav a[aria-current=page]{color:#fff;text-decoration:underline;text-underline-offset:6px}
+main{padding:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,402px),402px));justify-content:center;align-items:start;gap:24px}
+article{min-width:0}.state-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}h2{font-size:14px;margin:0;color:#c5bdcf}
+.state-heading>div{display:flex}.state-heading a{font-size:13px}
+.frame-stage{min-width:0}iframe{display:block;border:1px solid #47394f;border-radius:12px;width:100%;height:220px;background:#0d0a13}
+.reopen{width:100%;border:1px solid #47394f;border-radius:12px}
+body[data-surface=toolbar] main{grid-template-columns:repeat(auto-fit,minmax(min(100%,600px),1fr))}
+body[data-surface=toolbar] iframe{height:760px}
+body[data-surface=website] main{grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr))}
+body[data-surface=website] article[data-state=fluid],body[data-surface=website] article[data-state=desktop]{grid-column:1/-1}
+body[data-surface=website] iframe{height:calc(100dvh - 260px);min-height:480px;transform-origin:top left}
+body[data-surface=website] article[data-width] iframe{min-height:0;border:0;outline:1px solid #47394f;outline-offset:-1px}
+body[data-surface=website] article[data-width] .frame-stage{overflow:clip;border-radius:12px}
+@media(max-width:480px){main{padding:12px;gap:16px}.state-heading a{padding-inline:8px}}
+@media(prefers-reduced-motion:reduce){button,a{transition:none}button:active,a:active{padding-block:10px}}

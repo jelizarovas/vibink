@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "node scripts/popup-preview.mjs",
     "dev:popup": "node scripts/popup-preview.mjs",
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
