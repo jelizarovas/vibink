@@ -149,10 +149,10 @@ elements.paste.addEventListener("click", async () => {
   if (busy) return;
   const ticket = ++revision;
   try {
-    const text = await navigator.clipboard.readText();
+    const text = (await navigator.clipboard.readText()).trim();
     if (ticket !== revision || busy) return;
     if (text.length > 512) { fieldError("The clipboard is too long. Copy only the connection string from your agent."); return; }
-    elements.input.value = text.trim();
+    elements.input.value = text;
     fieldError(); syncConnectButton(); elements.input.focus();
   } catch {
     if (ticket !== revision || busy) return;
@@ -163,6 +163,20 @@ elements.paste.addEventListener("click", async () => {
 
 elements.form.addEventListener("submit", (event) => { event.preventDefault(); void connect(); });
 elements.input.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
+elements.input.addEventListener("paste", (event) => {
+  if (busy || !event.clipboardData) return;
+  event.preventDefault(); revision++;
+  const text = event.clipboardData.getData("text/plain").trim();
+  const start = elements.input.selectionStart ?? 0;
+  const end = elements.input.selectionEnd ?? elements.input.value.length;
+  const combined = elements.input.value.slice(0, start) + text + elements.input.value.slice(end);
+  const value = combined.trim();
+  if (value.length > 512) { fieldError("The clipboard is too long. Copy only the connection string from your agent."); return; }
+  const caret = Math.max(0, Math.min(value.length, start + text.length - (combined.length - combined.trimStart().length)));
+  elements.input.value = value;
+  elements.input.setSelectionRange(caret, caret);
+  fieldError(); syncConnectButton();
+});
 elements.input.addEventListener("input", () => { revision++; fieldError(); syncConnectButton(); });
 window.addEventListener("pagehide", () => { elements.input.value = ""; });
 

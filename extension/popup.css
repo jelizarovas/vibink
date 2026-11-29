@@ -27,9 +27,10 @@ body[data-connection-state="offline"] .status-dot { background: #fbbf24; }
 #toggle-agent-prompt { display: flex; align-items: center; justify-content: center; inline-size: 48px; flex: 0 0 48px; padding: 12px; }
 #toggle-agent-prompt svg { inline-size: 24px; block-size: 24px; }
 #toggle-agent-prompt[aria-expanded="true"] svg { transform: rotate(180deg); }
-#agent-prompt-fallback { display: block; inline-size: calc(100% - 32px); margin: 0 16px; min-block-size: 120px; padding: 12px; border: 1px solid #82728e; border-radius: 6px; background: #17111f; color: inherit; font: inherit; resize: vertical; scrollbar-width: thin; scrollbar-color: #82728e #17111f; }
+#agent-prompt-fallback { display: block; inline-size: calc(100% - 32px); margin: 0 16px; min-block-size: 120px; padding: 12px; border: 1px solid #82728e; border-radius: 6px; clip-path: inset(0 round 6px); background: #17111f; color: inherit; font: inherit; resize: none; scrollbar-width: auto; scrollbar-color: auto; }
 #agent-prompt-fallback::-webkit-scrollbar { width: 6px; height: 6px; }
-#agent-prompt-fallback::-webkit-scrollbar-track { background: #17111f; border-radius: 6px; }
+#agent-prompt-fallback::-webkit-scrollbar-track { background: #17111f; border-radius: 6px; margin-block: 5px; }
+#agent-prompt-fallback::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 #agent-prompt-fallback::-webkit-scrollbar-thumb { background: #82728e; border-radius: 6px; }
 #agent-prompt-fallback::-webkit-scrollbar-corner { background: #17111f; }
 #state-description { margin-block-start: 8px; color: #c5bdcf; }

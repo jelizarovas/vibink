@@ -15,6 +15,7 @@ async function harness({ permission = true, pairError = null, configureError = n
         value: "", textContent: selector === "#prompt-label" ? "Connect Vibink to this chat." : "", hidden: selector === "#agent-prompt-fallback", disabled: false, dataset: {}, attrs: {}, handlers: {},
         classList: { toggle() {} }, setAttribute(key,value) { this.attrs[key] = value; },
         setCustomValidity(value) { this.validationMessage = value; }, focus() { document.activeElement = this; }, select() { this.selected = true; },
+        setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
         addEventListener(type,handler) { this.handlers[type] = handler; },
       });
       return elements.get(selector);
@@ -118,7 +119,7 @@ test("Disconnect delegates revocation and returns to the one-field form", async 
 
 test("Paste reads only on click, never connects automatically and preserves newer typing", async () => {
   let reads = 0, finishPaste;
-  const h = await harness({ clipboard: async () => { reads++; return valid; } });
+  const h = await harness({ clipboard: async () => { reads++; return ` \n\t${valid}\r\n `; } });
   assert.equal(reads, 0);
   await h.elements.get("#paste-connection").handlers.click();
   assert.equal(h.input.value, valid); assert.equal(reads, 1);
@@ -131,6 +132,22 @@ test("Paste reads only on click, never connects automatically and preserves newe
   const paste = delayed.elements.get("#paste-connection").handlers.click();
   delayed.input.value = "newer input"; delayed.input.handlers.input();
   finishPaste(valid); await paste; assert.equal(delayed.input.value, "newer input");
+});
+
+test("keyboard paste trims surrounding whitespace, preserves selected replacement and enforces the length limit", async () => {
+  const h = await harness();
+  let prevented = false;
+  const paste = text => h.input.handlers.paste({ preventDefault() { prevented = true; }, clipboardData: { getData: () => text } });
+  paste(` \n\t${valid}\r\n `);
+  assert.equal(prevented, true); assert.equal(h.input.value, valid);
+  assert.equal(h.elements.get("#pair").disabled, false);
+  h.input.setSelectionRange(valid.length - 6, valid.length);
+  paste(" 654321 "); assert.equal(h.input.value, valid.slice(0, -6) + "654321");
+  assert.equal(h.input.selectionStart, h.input.value.length);
+  const before = h.input.value;
+  paste("x".repeat(513)); assert.equal(h.input.value, before);
+  assert.match(h.elements.get("#message").textContent, /too long/);
+  assert.equal(h.calls.some(call => call.type === "VIBINK_PAIR"), false);
 });
 
 test("agent prompt includes this browser's extension ID and can be copied manually if clipboard access fails", async () => {
