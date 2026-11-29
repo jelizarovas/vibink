@@ -30,6 +30,7 @@ body[data-connection-state="offline"] .status-dot { background: #fbbf24; }
 #agent-prompt-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 200ms ease; }
 #agent-prompt-panel[data-expanded="true"] { grid-template-rows: 1fr; }
 .prompt-panel-content { min-block-size: 0; overflow: hidden; }
+body[data-connection-state="paired"] #agent-prompt-fallback { margin-block-end: 16px; }
 #agent-prompt-fallback { display: block; inline-size: calc(100% - 32px); margin: 0 16px; min-block-size: 120px; padding: 12px; border: 1px solid #82728e; border-radius: 6px; clip-path: inset(0 round 6px); background: #17111f; color: inherit; font: inherit; resize: none; scrollbar-width: auto; scrollbar-color: auto; }
 #agent-prompt-fallback::-webkit-scrollbar { width: 6px; height: 6px; }
 #agent-prompt-fallback::-webkit-scrollbar-track { background: #17111f; border-radius: 6px; margin-block: 5px; }
