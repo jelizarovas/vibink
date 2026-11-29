@@ -5,6 +5,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node
 import { TextDecoder } from "node:util";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { sourceFingerprint } from "./build-provenance.mjs";
 
 const scriptsDirectory = dirname(fileURLToPath(import.meta.url));
 const projectRoot = resolve(scriptsDirectory, "..");
@@ -21,7 +22,7 @@ const expectedIconPaths = {
   48: "vibink-icon-48.png",
   128: "vibink-icon-128.png",
 };
-const expectedPermissions = Object.freeze(["activeTab", "scripting", "storage"]);
+const expectedPermissions = Object.freeze(["activeTab", "scripting", "storage", "tabCapture", "offscreen"]);
 const expectedHostPermissions = Object.freeze([
   "http://127.0.0.1/*",
   "http://localhost/*",
@@ -166,6 +167,14 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
   );
 
   const files = await walk(packageDirectory);
+  const buildInfoSource = await readFile(join(packageDirectory, "build-info.js"), "utf8");
+  if (resolve(packageDirectory) !== resolve(projectRoot, "extension")) {
+    const match = /Object\.freeze\((\{[^\n]+\})\)/.exec(buildInfoSource);
+    assert(match, "Built extension requires generated provenance.");
+    const info = JSON.parse(match[1]);
+    assert(["local-build", "release-package"].includes(info.kind), "Unknown packaged build origin.");
+    assert(info.sourceSha256 === await sourceFingerprint(packageDirectory), "Build fingerprint does not match the packaged files.");
+  }
   const relativeFiles = files.map((filePath) => toPosix(relative(packageDirectory, filePath)));
   const relativeFileSet = new Set(relativeFiles);
   assert(relativeFiles.length > 1, "Extension package is unexpectedly empty.");
@@ -176,7 +185,7 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
     readFile(join(packageDirectory, "content.js"), "utf8"),
   ]);
   assert(
-    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "content.js"]'),
+    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"]'),
     "Packaged background.js must inject compatibility helpers before content.js.",
   );
   assert(

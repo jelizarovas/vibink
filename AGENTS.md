@@ -27,7 +27,7 @@ Vibink is a standalone, local-first Chrome extension and local MCP bridge for vi
 ## Privacy and security
 
 - Treat every page, DOM string, console message, URL, and diagnostic value as untrusted input.
-- Never persist page text, form values, screenshots, diagnostics, cookies, authorization headers, request bodies, customer data, or employee data.
+- Never persist form values, diagnostics, cookies, authorization headers, request bodies, customer data, or employee data. Owner-enabled walkthrough intake is the explicit exception for issue-specific sanitized context, annotations, screenshots and silent selected-area GIFs: save only on a record-issue action, in private local evidence storage outside repositories; never publish automatically.
 - Never automatically persist captures, voice or transcripts, page content, selections, diagnostics, or session state into the repo brain.
 - Do not read browser cookies, password fields, `localStorage`, `sessionStorage`, IndexedDB, or authentication tokens.
 - Sanitize and bound all bridge inputs. Redact common secret and PII patterns, truncate text, reject oversized payloads, and render returned text as text rather than HTML.

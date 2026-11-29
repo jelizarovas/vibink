@@ -14,7 +14,7 @@ The Chrome extension owns the user gesture and page experience:
 
 - The toolbar action is the trust gate. A click grants temporary `activeTab` access to the selected tab.
 - The service worker uses `chrome.scripting` to inject the Vibink runtime only after that click.
-- The injected runtime renders an isolated vertical two-column toolbar for Interact, Select, Pen, Highlighter, Arrow, Rectangle, Ellipse, Text, Write, Ruler, and Eraser modes. Every control uses the same inline-SVG language and a visible label. Default laptop chrome stays compact; Surface Hub / touch-only devices use larger targets under `(hover: none) and (pointer: coarse)`.
+- The injected runtime renders an isolated vertical two-column toolbar for Interact, Select, Pen, Highlighter, Arrow, Shape (rectangle, rounded rectangle, or circle), Text, Ruler, and Eraser modes. Every control uses the same inline-SVG language and a visible label. Default laptop chrome stays compact; Surface Hub / touch-only devices use larger targets under `(hover: none) and (pointer: coarse)`.
 - Finger pointers always pass through to the page unless the pen tip is down. After a pen is detected, the stylus keeps its own tool (cyan marker; **Stylus** toggles this off). Browsers emit a compatibility mouse after pen activity; Vibink ignores that echo for 900ms so hover and tool state do not flicker. The overlay canvas is a hit target only while the pen tip is down or the mouse is inking, so a hovering pen does not steal finger taps. Ink uses coalesced pointer events, a 0.75 CSS-pixel minimum point distance, and requestAnimationFrame stroke updates. A pen barrel button temporarily enters Select, and a supported inverted/eraser signal temporarily erases user ink. Hardware without those events uses the labelled toolbar controls. Keyboard shortcuts (V/H/P/E and others) switch tools; Ctrl+Z / Ctrl+Shift+Z undo and redo ink even while Interact is selected.
 - Vibink normalizes annotation coordinates against the current viewport and invalidates spatial context after navigation, resize, or scroll. An in-progress stroke is finished first; the wipe waits until the pointer is released if the viewport actually changed.
 - The service worker owns local-bridge transport so a hostile page cannot directly handle bridge credentials.
@@ -98,7 +98,7 @@ Feedback polling is authenticated and bound to the active browser session. A req
 
 `vibink_publish_proposal` creates one isolated, translucent/pulsing rectangle with a bounded label, color, normalized bounds, source sequence, and five-minute expiry. The owner may move, resize, relabel, approve, or reject it. Its closed-shadow layer never mutates host DOM/data. Approval is a visual-intent message, not repository-write, command, deploy, or publication authority.
 
-`vibink_complete_task` only asks the owner whether the requested work is good enough. A trusted **Looks good** action acknowledges completion and clears user annotations, history, handwriting draft, component/area selection, and temporary CSS preview for that exact page/activation/context while pairing and assistant feedback remain active. **Needs tweaks** preserves that context. The bridge and page never infer acceptance from agent status or page activity.
+`vibink_complete_task` only asks the owner whether the requested work is good enough. A trusted **Looks good** action acknowledges completion and clears user annotations, history, component/area selection, and temporary CSS preview for that exact page/activation/context while pairing and assistant feedback remain active. **Needs tweaks** preserves that context. The bridge and page never infer acceptance from agent status or page activity.
 
 `vibink_publish_overlay` reads a local PNG only from the exact per-bridge `overlayDirectory` returned by `vibink_connection_info`. Each process uses a private random subfolder beneath `%TEMP%\vibink\overlays`, preventing one local Codex task from consuming another task's staged file. The bridge rejects a file larger than 1 MiB, either dimension above 4096 pixels, a decoded image above 8 megapixels, a fifth active overlay, or publication that would exceed 3 MiB across active overlays. Accepted overlays expire after two minutes. A page-context revision, turning the overlay off, or disconnecting clears them immediately.
 
@@ -116,7 +116,7 @@ The Vibink transport is local, but context explicitly retrieved into a Codex tas
 | DOM selection | User selects a target | Off | Bounded structural metadata and redacted text |
 | Area selection | Select drag/marquee | Off | Normalized bounds and at most 12 minimal intersecting target records |
 | CSS draft | Owner opens CSS for one selected component | Off | Reversible whitelisted visual preview; structured deltas only |
-| Handwriting draft | Owner selects Write and starts ink inside one eligible field | Off | Ink and target metadata stay local; transcription text never enters bridge state |
+| Legacy handwriting draft | Accepted only for older extension compatibility; current Write UI and field-editing path removed | Off | Transcription text never enters bridge state |
 | Screenshot | Separate capture-button click | Off | Current visible tab frame; short-lived bridge memory |
 | Diagnostics | Separate opt-in action | Off | Sanitized warnings/errors and bounded page metadata |
 | Assistant message | Codex invokes `vibink_send_message` | None | Authenticated active session; 500 characters maximum |
@@ -126,7 +126,7 @@ The Vibink transport is local, but context explicitly retrieved into a Codex tas
 
 ## Canonical browser state
 
-Every browser update carries `sessionId`, semantic `sequence`, sanitized `pageUrl`/route, `contextRevision`, viewport, active tool, stylus tool/drawing flags, user annotations, component or area selection, an `editFocus` summary (selector, class hints including test ids, parent path, and CSS deltas), completion/proposal responses, bounded CSS/handwriting-draft metadata, consent-gated diagnostics, and an optional explicitly captured `captureDataUrl`. A deliberate component tap or marquee increments the semantic sequence and publishes immediately. Live CSS slider values stream as a previewing `cssDraft` after a short debounce; **Send proposal** marks that draft submitted. Neither grants source-edit authority. The four-second equal-sequence heartbeat refreshes readiness; selected target geometry/style changes detected at that time increment sequence before publication.
+Every browser update carries `sessionId`, semantic `sequence`, sanitized `pageUrl`/route, `contextRevision`, viewport, active tool, stylus tool/drawing flags, user annotations, component or area selection, an `editFocus` summary (selector, class hints including test ids, parent path, and CSS deltas), completion/proposal responses, bounded CSS-draft metadata (legacy handwriting metadata is still accepted from older extensions), consent-gated diagnostics, and an optional explicitly captured `captureDataUrl`. A deliberate component tap or marquee increments the semantic sequence and publishes immediately. Live CSS slider values stream as a previewing `cssDraft` after a short debounce; **Send proposal** marks that draft submitted. Neither grants source-edit authority. The four-second equal-sequence heartbeat refreshes readiness; selected target geometry/style changes detected at that time increment sequence before publication.
 
 The bridge rejects updates for the wrong session and older sequences. Equal-sequence heartbeats may refresh only freshness; semantic changes require a larger sequence and wake revision waiters. Starting or ending a drawing gesture advances that sequence, including cancellation and erasing without a hit. A page/context change clears prior spatial feedback, proposals, user draft context, and capture while preserving a fresh selection or draft supplied for the new context. Captures and PNG overlays expire after two minutes. State summaries omit overlay paths, base64 bytes, form values, and handwriting transcription text.
 
@@ -158,9 +158,13 @@ The bridge rejects updates for the wrong session and older sequences. Equal-sequ
 ## Deliberate non-goals
 
 - Hosting voice, chat, models, or autonomous coding inside the extension.
-- Persisting a browsing history, transcript, screenshot library, diagnostic archive, or automatic page-derived learning. The only durable brain content is an explicitly owner-confirmed, non-PII reusable learning.
+- Automatically persisting a browsing history, transcript, screenshot library, diagnostic archive, or page-derived learning. Explicitly recorded walkthrough issue evidence is a separate local opt-in. The only durable brain content is an explicitly owner-confirmed, non-PII reusable learning.
 - Providing remote collaboration through a cloud relay.
 - Editing production pages or source code directly from page JavaScript.
 - Circumventing Chrome-protected pages, enterprise policy, CSP, authentication, or browser consent prompts.
 - Silently activating Vibink from a URL flag; the extension-action click remains the temporary `activeTab` consent gesture.
 - Creating or selecting Codex tasks from Chrome in the first universal release. Task-first pairing is the stable default; a future local coordinator may add a human-readable task picker after separate review.
+
+## Walkthrough issue intake
+
+Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.

@@ -39,6 +39,7 @@ function gestureHarness() {
     let stylusEnabled = false;
     let stylusTool = "eraser";
     let lastPublishedDrawing = false;
+    let walkthrough = null;
     let temporarySelectPointerId = null;
     let temporaryEraserPointerId = null;
     ${between("function pageState()", "async function publishState")}
@@ -82,7 +83,7 @@ test("transient failures preserve connection status and stale completions cannot
   const state = { bridgeConnected: true, diagnosticsEnabled: false };
   const notices = [];
   const context = vm.createContext({
-    state, bridgeDot: { dataset: {} }, statusText: {},
+    state, bridgeDot: { dataset: {}, setAttribute() {} }, statusText: {},
     updateReviewControls() {},
     DISCONNECTED_STATUS: "disconnected", normalStatus: () => "connected",
     stopDiagnostics() { state.diagnosticsEnabled = false; },

@@ -10,7 +10,7 @@ test("release preparation runs tests between static checks and build", async () 
   const source = await readFile(join(projectRoot, "scripts", "release.mjs"), "utf8");
   const checkIndex = source.indexOf('runNodeScript("check.mjs");');
   const testIndex = source.indexOf("runNpmTest();");
-  const buildIndex = source.indexOf('runNodeScript("build.mjs");');
+  const buildIndex = source.indexOf('runNodeScript("build.mjs", ["--release-package"]);');
 
   assert.notEqual(checkIndex, -1, "release preparation must run static checks");
   assert.notEqual(testIndex, -1, "release preparation must run npm test");

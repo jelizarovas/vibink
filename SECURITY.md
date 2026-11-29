@@ -34,7 +34,7 @@ Do not open a public issue for an unpatched vulnerability. Do not include real c
 - Vibink does not execute source edits. Codex performs reviewed repository changes through its normal workspace permissions.
 - Browser feedback is readable only by the authenticated active session. `vibink_send_message` rejects suggestions over 500 characters.
 - User annotations, assistant drawings, proposals, and host-page state are separate layers. Assistant replace/clear cannot erase user work. A proposal never mutates host DOM and its approval never grants source-edit or execution authority.
-- Task completion is an owner decision: the assistant may ask, but only a trusted **Looks good** action clears the exact current user selection/annotations. **Needs tweaks** preserves them, and neither action revokes pairing.
+- Task completion is an owner decision: the assistant may ask, but a trusted **Looks good** action clears the exact current user selection/annotations. In owner-enabled walkthrough intake, a successful durable issue save can also clear only the recorded selection/annotations. **Needs tweaks** preserves them, and neither action revokes pairing.
 - `vibink_publish_overlay` accepts only PNG files under the exact per-bridge `overlayDirectory` returned by `vibink_connection_info`, with a 1 MiB file limit, 4096-pixel per-axis limit, 8-megapixel decoded limit, no more than four active overlays, a 3 MiB combined limit, and a two-minute lifetime. Each bridge gets a private random subfolder beneath `%TEMP%\vibink\overlays` so local tasks do not share staged files.
 - MCP state summaries never disclose an overlay's filesystem path or base64 image data. Assistant overlays are cleared on page-context change, overlay shutdown, and disconnect.
 - A successful Disconnect requires an authenticated server request that revokes the bridge session and clears its browser state, capture, and feedback. Clearing only the extension's local credential is not a successful Disconnect.
@@ -46,7 +46,9 @@ Every Chrome permission must have a documented product reason:
 
 - `activeTab`: temporary access to the tab the user explicitly selected;
 - `scripting`: inject the Vibink overlay after that click;
-- `storage`: non-sensitive preferences only;
+- `storage`: non-sensitive preferences and session-scoped credentials;
+- `tabCapture`: silent video of the owner-invoked tab, only after an explicit selected-area recording action;
+- `offscreen`: a local extension document owns the video stream and bounded GIF encoder; it receives no session credentials;
 - local bridge host access: communication with the configured loopback or private-LAN bridge endpoint.
 
 Do not add cookies, browsing-history, downloads, clipboard, debugger, web-request interception, native-messaging, or broad persistent host permissions without a new threat review and explicit owner approval.
@@ -61,7 +63,7 @@ Chrome blocks content-script injection on protected surfaces such as `chrome://`
 - MCP transport: local STDIO launched from the trusted Vibink checkout.
 - Pairing: random six-digit code, five-minute expiry, rotation after successful use, and per-address attempt limits.
 - Session: one active browser context per task unless a future design is explicitly reviewed.
-- Retention: bounded in-memory state that expires and is discarded when the process ends.
+- Retention: bounded in-memory state expires when the process ends. Explicitly recorded walkthrough issue evidence persists outside repositories in the owner's local application data; see docs/walkthrough.md.
 
 Assistant PNG feedback is staged from the exact per-bridge directory reported by `vibink_connection_info`, beneath `%TEMP%\vibink\overlays`, not an arbitrary source, shared task folder, or repository path. The bridge validates the canonical path, PNG type, encoded size, decoded dimensions/pixel count, active count, and combined budget before publication. The source path and bytes stay bridge-internal; authenticated browser delivery does not make them part of the MCP state summary.
 

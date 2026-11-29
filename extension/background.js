@@ -1,6 +1,7 @@
 import "./compat.js";
 import "./lifecycle.js";
 import { DEFAULT_BRIDGE_URL, TASK_DIRECTORY_URL } from "./config.js";
+import { createRecordingController } from "./recording-controller.js";
 
 const {
   createSerialQueue,
@@ -15,13 +16,14 @@ const ACTIVATION_EPOCH_KEY = "vibink.activationEpoch";
 const ACTION_ERROR_KEY = "vibink.actionError";
 const SELECTED_TASK_KEY = "vibink.selectedTask";
 const POPUP_PATH = "popup.html";
-const ALLOWED_PATHS = new Set(["/health", "/pair", "/disconnect", "/feedback", "/browser/state", "/browser/request"]);
+const ALLOWED_PATHS = new Set(["/health", "/pair", "/disconnect", "/feedback", "/browser/state", "/browser/request", "/browser/walkthrough"]);
 const runActivationTransition = createSerialQueue();
 const runSessionTransition = createSerialQueue();
 const runSessionStorageTransition = createSerialQueue();
 const runActionTransition = createSerialQueue();
 let disconnecting = false;
 let tabActivationRevision = 0;
+const recording = createRecordingController({ assertActivePage, getBridgeSession });
 
 function parseIpv4(hostname) {
   const value = String(hostname || "");
@@ -168,6 +170,7 @@ async function clearLocalSessionBoundary(expectedToken, { syncAction = true } = 
     return takeActivePage();
   });
   if (active === false) return false;
+  if (active) await recording.stop(active);
   if (active) {
     void chrome.tabs.sendMessage(active.tabId, {
       type: "VIBINK_DISABLE",
@@ -532,6 +535,10 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
     throw new Error("Vibink could not identify this page instance.");
   }
   if (disconnecting && enabled) throw new Error("Vibink is disconnecting. Try again in a moment.");
+  if (!enabled) {
+    const active = await getActivePage();
+    if (active?.tabId === tabId && active.pageInstanceId === instanceId && active.activationEpoch === Number(activationEpoch)) await recording.stop();
+  }
   const transitionActivePage = () => withActivationLock(async () => {
     if (disconnecting && enabled) throw new Error("Vibink is disconnecting. Try again in a moment.");
     const current = await getActivePage();
@@ -584,6 +591,7 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
     throw new Error("Pair Vibink with the local bridge first.");
   }
   if (transition.previous && await getBridgeSession()) {
+    await recording.stop();
     try {
       await bridgeFetch("/browser/state", {
         method: "POST",
@@ -632,7 +640,7 @@ async function assertActivePage(sender, pageInstanceId, activationEpoch) {
 }
 
 async function bridgeRequest(message, sender) {
-  if (message.path === "/browser/state" || message.path === "/browser/request" || message.path === "/feedback") {
+  if (message.path === "/browser/state" || message.path === "/browser/request" || message.path === "/browser/walkthrough" || message.path === "/feedback") {
     await assertActivePage(sender, message.pageInstanceId, message.activationEpoch);
   }
   return bridgeFetch(message.path, message.options);
@@ -661,6 +669,7 @@ async function clearBridgeStateForOwner(active) {
 }
 
 async function disableActiveOverlay(clearPageState = false, { requireBridgeClear = false } = {}) {
+  await recording.stop();
   const active = await takeActivePage();
   if (!active) return null;
   const bridgeClearError = await clearBridgeStateForOwner(active);
@@ -767,6 +776,7 @@ async function clearActivePageIfMatches(expected) {
 async function clearActivePageForNavigation(tabId) {
   const active = await getActivePage();
   if (active?.tabId !== tabId) return;
+  await recording.stop();
   try {
     if (await getBridgeSession()) {
       await bridgeFetch("/browser/state", {
@@ -805,7 +815,7 @@ async function toggleTab(tab = null) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
-      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "content.js"],
+      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"],
     });
     response = await chrome.tabs.sendMessage(target.id, { type: "VIBINK_TOGGLE" });
   }
@@ -890,6 +900,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 chrome.tabs.onActivated.addListener(() => {
   tabActivationRevision += 1;
+  void recording.stop();
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -908,6 +919,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
+    case "VIBINK_RECORDING":
+      return respondAsync(sendResponse, recording.handle(message, sender));
     case "VIBINK_FIND_TASKS":
       if (sender.tab || sender.url !== chrome.runtime.getURL(POPUP_PATH)) {
         sendResponse({ ok: false, error: "Find tasks from the Vibink popup." });

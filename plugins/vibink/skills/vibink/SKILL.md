@@ -24,3 +24,11 @@ Search the target repository using the selection's `testId`, `classHints`, selec
 Use `vibink_send_message` for a short actionable note. Use `vibink_draw` or `vibink_publish_proposal` only when spatial feedback helps. Publish a PNG only from the exact staging directory returned by `vibink_connection_info`, and only when it contains no sensitive content.
 
 When the work and relevant checks are complete, call `vibink_complete_task`. A `Looks good` response clears the owner's marks. `Needs tweaks` preserves them. Review actions express user intent; apply, keep, change, or revert source only through the normal workspace workflow.
+
+## Walkthrough intake
+
+When the owner is narrating issues or `browser.walkthrough` is active, gather issues without editing the reviewed application's source. Ask the owner to use Walkthrough > Start sharing once. Use `vibink_get_view` for fresh views as needed; `include_capture` alone returns only the earlier one-shot capture.
+
+For each issue, preserve the concern and desired result, then call `vibink_record_issue` with a stable `issue-<UUID>` ID and the exact current `expected_sequence`. A successful save persists the screenshot, pending area GIF, route, viewport, sanitized selection/context, and annotations privately outside repositories. Default save-then-clear prepares the next issue without claiming implementation is complete. On failure retain marks; reread changed context. Reuse the ID on retry, which never clears newer marks.
+
+Use `vibink_list_issues` and `vibink_read_issue` to organize later work. Do not create GitHub issues, publish private media, or begin implementation without the owner's separate instruction. No walkthrough event writes repository brain learnings. Sharing stops explicitly or on overlay shutdown/disconnect/document navigation. SPA route changes keep sharing but invalidate old spatial evidence.
