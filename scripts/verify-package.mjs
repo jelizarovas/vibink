@@ -367,6 +367,10 @@ function readZipEntries(zipBytes) {
 
 async function verifyZipAgainstDirectory(zipPath, requestedZip, expectedDirectory, requestedDirectory) {
   const expected = await verifyExtensionDirectory(expectedDirectory, requestedDirectory);
+  const comparesSource = resolve(expectedDirectory) === resolve(projectRoot, "extension");
+  const releaseProvenance = comparesSource
+    ? Buffer.from(`export const BUILD_INFO = Object.freeze(${JSON.stringify({ kind: "release-package", sourceSha256: await sourceFingerprint(expectedDirectory) })});\n`, "utf8")
+    : null;
   const zipEntries = readZipEntries(await readFile(zipPath));
   assert(
     zipEntries.size === expected.relativeFiles.length,
@@ -376,10 +380,14 @@ async function verifyZipAgainstDirectory(zipPath, requestedZip, expectedDirector
     const name = expected.relativeFiles[index];
     const archived = zipEntries.get(name);
     assert(archived, `ZIP is missing ${name}.`);
-    const source = await readFile(expected.files[index]);
+    // Only generated provenance differs from the tagged source tree. Require
+    // its exact release form and source digest; every other byte stays exact.
+    const source = comparesSource && name === "build-info.js"
+      ? releaseProvenance
+      : await readFile(expected.files[index]);
     assert(archived.equals(source), `ZIP payload differs from ${requestedDirectory}/${name}.`);
   }
-  console.log(`[verify] ${requestedZip} exactly matches ${requestedDirectory}/.`);
+  console.log(`[verify] ${requestedZip} matches ${requestedDirectory}/${comparesSource ? " with verified release provenance" : " exactly"}.`);
 }
 
 assertInsideProject(targetPath, "Package verification target");
