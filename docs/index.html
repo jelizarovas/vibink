@@ -3,83 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Download Vibink and connect browser selections, ink, and review feedback to Codex through a local bridge.">
-  <title>Vibink 2.1.4</title>
+  <meta name="description" content="Download Vibink 2.2.0. Share browser context with Codex, collect private issue evidence, and record selected-area looping GIFs.">
+  <title>Vibink 2.2.0</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
   <main>
     <header class="masthead">
-      <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub">
-        <img class="mark" src="vibink-mark.svg" alt="">
-        <span>Vibink</span>
-      </a>
-      <a class="repo-link" href="https://github.com/jelizarovas/vibink">View source</a>
+      <a class="wordmark" href="https://github.com/jelizarovas/vibink" aria-label="Vibink on GitHub"><img src="vibink-mark.svg" width="32" height="32" alt="">Vibink</a>
+      <nav aria-label="Project"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.2.0">Release notes</a></nav>
     </header>
-
-    <section class="hero" aria-labelledby="release-title">
-      <p class="eyebrow">Open source · local bridge · Chrome</p>
-      <h1 id="release-title">Point at the page.<br>Change the real code.</h1>
-      <p class="lede">Vibink gives Codex the browser context that is awkward to describe: the component you selected, the area you circled, the spacing you adjusted, and the review decision you made.</p>
-      <div class="actions">
-        <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.1.4/vibink-2.1.4.zip">Download 2.1.4</a>
-        <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.1.4/vibink-2.1.4.zip.sha256">SHA-256 checksum</a>
+    <div class="workspace">
+      <section class="download-panel" aria-labelledby="release-title">
+        <p class="version">Vibink 2.2.0</p>
+        <h1 id="release-title">Show Codex<br>what you mean.</h1>
+        <p class="intro">Point, draw, collect issues. Keep the browser context alongside your native Codex conversation.</p>
+        <div class="download-actions">
+          <a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip">Download 2.2.0 <span aria-hidden="true">↓</span></a>
+          <a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip.sha256">SHA-256 checksum</a>
+        </div>
+        <p class="requirements">Unpacked extension · Chrome 116+<br>Local bridge · Node.js 22 · Codex<br>No Chrome Web Store installation.</p>
+        <p class="update"><strong>Updating?</strong> Replace files in your installed folder, reload Vibink at <code>chrome://extensions</code>, then refresh the app tab. Update the bridge checkout and start a new Codex chat to load its new tools.</p>
+      </section>
+      <section class="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Get connected</h2>
+        <ol>
+          <li><div><h3>Load the extension</h3><p>Extract the ZIP. Open <code>chrome://extensions</code>, enable <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the extracted folder.</p></div></li>
+          <li><div><h3>Set up the local bridge</h3><p>Clone the repository and register its MCP bridge with Codex using your extension ID. The ZIP contains only the extension.</p><a class="inline-action" href="https://github.com/jelizarovas/vibink/blob/main/docs/setup.md">Open bridge setup</a></div></li>
+          <li><div><h3>Pair with your Codex chat</h3><p>Ask Codex to <strong>connect Vibink</strong>. Click Vibink in Chrome and enter that chat's bridge URL and six-digit PIN. Existing bridges stay running.</p></div></li>
+        </ol>
+        <p class="settings"><strong>Connection &amp; version:</strong> open Vibink's extension popup for pairing and About. Use the page toolbar's <strong>Info</strong> control for request and review actions.</p>
+      </section>
+    </div>
+    <section class="walkthrough" aria-labelledby="walkthrough-title">
+      <div class="section-heading"><h2 id="walkthrough-title">Walk through now. Fix later.</h2><a href="https://github.com/jelizarovas/vibink/blob/main/docs/walkthrough.md">Full walkthrough guide</a></div>
+      <div class="walkthrough-steps">
+        <p><strong>Share once.</strong> Choose Walkthrough → Start sharing. Codex can retrieve fresh views until you stop. Reloading or closing the overlay stops sharing.</p>
+        <p><strong>Record each issue.</strong> Select, mark and describe it. Ask Codex to save the evidence; marks clear only after a successful save. Nothing is auto-published.</p>
+        <p><strong>Show the motion.</strong> Select an area, then Record area. Tap tilde to toggle, or hold and release. Looping GIFs: 10 seconds, 8 fps, 384 × 216, synthetic pointer.</p>
       </div>
-      <p class="requirement">Windows or another Node.js 22 host, Chrome or Chromium 116+, and Codex.</p>
+      <p class="limits">Save before scrolling or navigating. No audio or full DOM, console or network history. Avoid sensitive screens; custom cursors and iframe pointer motion have limits.</p>
     </section>
-
-    <section class="release-grid" aria-label="Release details">
-      <article>
-        <p class="number">01</p>
-        <h2>Install the extension</h2>
-        <p>Extract the ZIP, open <code>chrome://extensions</code>, enable Developer mode, and load the extracted folder.</p>
-      </article>
-      <article>
-        <p class="number">02</p>
-        <h2>Register the bridge</h2>
-        <p>Clone the repository, copy the extension ID from Chrome, and run the guarded PowerShell setup command in the README.</p>
-      </article>
-      <article>
-        <p class="number">03</p>
-        <h2>Connect a task</h2>
-        <p>Ask Codex to connect Vibink. Enter the six-digit PIN it reports, then click Vibink on the page you want to work on.</p>
-      </article>
-    </section>
-
-    <section class="install" aria-labelledby="codex-skill-title">
-      <div>
-        <p class="eyebrow">Codex skill included</p>
-        <h2 id="codex-skill-title">Install the workflow skill</h2>
-        <p>The repository contains the Vibink workflow skill inside its plugin package. Ask Codex's skill installer to install the public GitHub folder, then start a new Codex task.</p>
-      </div>
-      <pre><code>$skill-installer Install the skill from
-https://github.com/jelizarovas/vibink/tree/main/plugins/vibink/skills/vibink</code></pre>
-    </section>
-
-    <section class="changes" aria-labelledby="changes-title">
-      <p class="eyebrow">What changed</p>
-      <h2 id="changes-title">2.1.4 is ready for public use</h2>
-      <ul>
-        <li>Enable Walkthrough once for fresh views, then save private issue evidence before clearing each issue's marks.</li>
-        <li>Record a selected area as a looping GIF with the pointer: tap tilde to toggle, or hold and release.</li>
-        <li>Use larger toolbar icons, aligned title-bar controls, a Color palette, and three Shape choices.</li>
-        <li>Read cleaner rulers and select them to delete; screenshots and recordings stay local until you choose to share them.</li>
-      </ul>
-    </section>
-
-    <section class="privacy" aria-labelledby="privacy-title">
-      <p class="eyebrow">Local by design</p>
-      <h2 id="privacy-title">The bridge stays on your machine.</h2>
-      <p>Vibink has no account, hosted relay, analytics service, or voice recorder. It does not read cookies, passwords, browser storage, or form values into Codex context. Screenshots and diagnostics require separate actions.</p>
-      <a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Read the privacy notes</a>
-    </section>
-
-    <footer>
-      <span>Vibink 2.1.4</span>
-      <span>MIT licensed</span>
-      <a href="https://github.com/jelizarovas/vibink/releases/tag/v2.1.4">Release notes</a>
-    </footer>
+    <footer><span>Local-first. Open source. MIT.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink#install-the-codex-skill">Codex skill</a><a href="https://github.com/jelizarovas/vibink#toolbar-changes-in-220">Toolbar changes</a></nav></footer>
   </main>
 </body>
 </html>

@@ -4,9 +4,18 @@
 
 Vibink is a standalone Chrome extension and local MCP bridge that gives a Codex development task visual context from the page in front of you. Open any supported web page, click Vibink, mark or select what you mean, and continue the conversation with native Codex Voice. Codex can inspect the shared context and make the requested source change through its normal workspace tools.
 
-Vibink is local-first and pre-release. It does not add voice to a website, and it is not embedded inside LotPro.
+Vibink is local-first. It does not add voice to a website, and it is not embedded inside LotPro.
 
-This checkout contains **Vibink 2.1.4**. See [walkthrough intake](docs/walkthrough.md) for private issue evidence and looping GIFs, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls. A source checkout version does not imply a published release.
+**Vibink 2.2.0 is available as a [GitHub release](https://github.com/jelizarovas/vibink/releases/tag/v2.2.0).** [Download the extension ZIP](https://github.com/jelizarovas/vibink/releases/download/v2.2.0/vibink-2.2.0.zip) and see the release page for its SHA-256 checksum and changes. Distribution is an unpacked Chrome extension; this is not a Chrome Web Store release.
+
+## Install or update
+
+1. Use Chrome 116 or newer. Extract the release ZIP into a permanent local folder. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder.
+2. For an existing unpacked installation, replace the files in its existing folder with the extracted release and click **Reload** on its extension card. Refresh the app tab before opening Vibink again. The popup's About section shows the installed version, build provenance and GitHub link.
+3. Update the local bridge checkout to the matching release and follow [bridge setup](docs/setup.md) if it is not registered with Codex. Restart the Vibink MCP connection for the intended chat, or start a new Codex chat so the updated tools are loaded. Leave other chats' bridges running.
+4. Ask that chat to connect Vibink and pair with its current bridge URL and six-digit PIN. If the old bridge is unavailable, **Reset offline connection** clears the stale local pairing so you can reconnect.
+
+The ZIP contains the browser extension. The local bridge runs from the repository, not from the ZIP. Loading or reloading the extension does not update a running bridge process. See [walkthrough intake](docs/walkthrough.md) for evidence storage and recording limits, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls.
 
 ## The loop
 
@@ -42,7 +51,7 @@ Codex can return deliberately bounded feedback to the active paired browser. `vi
 
 While paired and active, component taps, area marquees, user annotations, route, viewport, and a sniper `editFocus` payload (selector, class hints, parent path, live CSS deltas) are pushed into a sanitized task-owned in-memory cache immediately; a four-second equal-sequence heartbeat keeps its readiness fresh. Codex must still explicitly call `vibink_get_state` or wait for an update—the bridge cannot inject data into a task automatically. Screenshots remain outside automatic warm context: use a separate Capture click, or explicitly enable Walkthrough for on-demand fresh views.
 
-The vertical two-column toolbar uses the product mark, one SVG icon system, and a visible label under every control. Laptop chrome is compact; larger 64px targets apply only on touch-only devices (`hover: none` and `pointer: coarse`). Fingers reach the page except while the pen tip is down. After a pen is detected it keeps its own tool (toggle with **Stylus**), so Interact can stay on mouse while the pen draws; a cyan marker shows which tool the stylus will use. Compatibility mouse echoes after pen activity are ignored for 900ms. Ink is coalesced on animation frames. Ctrl+Z / Ctrl+Shift+Z undo and redo marks even in Interact. A supported pen barrel button temporarily selects components/areas, and an inverted/eraser end temporarily erases only user Vibink annotations. The labelled Select and Eraser controls are the hardware-independent fallback. The green selected outline uses a subtle reduced-motion-aware marching dash.
+The vertical two-column toolbar uses the product mark, one SVG icon system, labels under tool controls, and an icon-only title bar with accessible names and tooltips. Laptop chrome is compact; larger 64px targets apply only on touch-only devices (`hover: none` and `pointer: coarse`). Fingers reach the page except while the pen tip is down. After a pen is detected it keeps its own tool (toggle with **Stylus**), so Interact can stay on mouse while the pen draws; a cyan marker shows which tool the stylus will use. Compatibility mouse echoes after pen activity are ignored for 900ms. Ink is coalesced on animation frames. Ctrl+Z / Ctrl+Shift+Z undo and redo marks even in Interact. A supported pen barrel button temporarily selects components/areas, and an inverted/eraser end temporarily erases only user Vibink annotations. The labelled Select and Eraser controls are the hardware-independent fallback. The green selected outline uses a subtle reduced-motion-aware marching dash.
 
 CSS is a local visual draft for the selected component: only bounded padding, margin, radius, border, color, and gap values may be previewed, and Vibink restores only values it still owns. Slider changes stream sanitized deltas into warm context so Codex can snipe the matching source rule; sending the structured draft still does not authorize a source edit.
 
@@ -179,4 +188,19 @@ The release workflow records the tagged commit and ZIP SHA-256 in the package jo
 
 ## Walkthrough issue intake
 
-Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [docs/walkthrough.md](docs/walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+Use this flow to collect a batch of issues while navigating an app, then review and implement them later:
+
+1. Choose **Walkthrough → Start sharing** once on the intended tab. Codex can retrieve fresh screenshots as needed without repeated Capture clicks or a two-minute sharing timeout. **Stop sharing** stays available. A full navigation/reload, closing the overlay, or session expiry stops sharing; SPA navigation invalidates old marks while sharing continues.
+2. Select a component or area, add annotations, and narrate the concern and desired result in Codex. Ask Codex to record the issue. A successful save preserves the screenshot, route, selection, annotations and description, then clears those exact marks for the next issue. A failed save preserves your marks. Saving does not mean the issue has been implemented.
+3. To demonstrate motion, select an area and choose **Record area / Stop GIF**. During sharing, tap tilde or backtick to toggle recording, or hold for at least 300 ms and release to stop. The shortcut activates recording from other tools, ignores editable fields and key repeat, and requires an area. A discoverable button remains available for keyboard conflicts or dead-key layouts.
+4. Ask Codex to list and review saved issues when the walkthrough is complete. Evidence stays privately under `%LOCALAPPDATA%\Vibink\walkthroughs` on Windows, outside the repository. GitHub issue creation, uploading media and implementation are separate actions.
+
+GIFs loop indefinitely, fit within **384 × 216**, and record approximately **8 fps** for up to **10 seconds**. A synthetic arrow shows the top-level mouse pointer; custom cursors, cross-origin iframe interiors and native menus are not faithfully reproduced. Save an issue before scrolling, resizing or navigating, which invalidates unsaved spatial evidence. No audio is recorded.
+
+Vibink records selected visual evidence, not a full DOM, console or network history. The separate Errors opt-in captures bounded, sanitized page/resource errors and unhandled rejections; it does not collect general console logs or network request bodies. Images cannot be reliably redacted, so inspect the page before sharing. See [the full walkthrough guide](docs/walkthrough.md) for limits, storage and recovery.
+
+## Toolbar changes in 2.2.0
+
+Toolbar icons are 24 CSS pixels, with square internal buttons and edge-reaching hit/hover areas. Only exterior corners follow the toolbar's rounded outline. The icon-only title bar aligns the drag/link, Info and Hide controls; status and unread badges do not shift the icons. Accessible names and tooltips remain available.
+
+**Color** toggles its palette open and closed. Click **Shape** to activate it, then click again to choose a rectangle, rounded rectangle or circle; Arrow remains separate. Rulers use fewer ticks and viewport-bounded labels, and can be selected and deleted with the Delete control or keyboard. Eraser still removes ruler marks. The former Write/transcription workflow has been removed; Text annotations remain.

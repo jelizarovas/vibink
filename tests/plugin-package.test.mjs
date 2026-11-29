@@ -55,13 +55,11 @@ test("the release page points to the matching public release and keeps Vibink br
   assert.ok(page.includes(`Download ${download[1]}`));
   assert.ok(page.includes(`releases/tag/v${download[1]}`));
   assert.ok(packageJson.version.localeCompare(download[1], undefined, { numeric: true }) >= 0);
-  assert.match(page, /\$skill-installer Install the skill from/);
-  assert.match(page, /github\.com\/jelizarovas\/vibink\/tree\/main\/plugins\/vibink\/skills\/vibink/);
+  assert.match(page, /github\.com\/jelizarovas\/vibink#install-the-codex-skill/);
   assert.match(page, /rel="icon" href="vibink-mark\.svg" type="image\/svg\+xml"/);
-  assert.match(page, /<img class="mark" src="vibink-mark\.svg" alt="">/);
+  assert.match(page, /<img src="vibink-mark\.svg" width="32" height="32" alt="">/);
   assert.equal(pageMark, extensionMark);
-  assert.match(styles, /--accent: #a77cff/);
-  assert.match(styles, /--accent-strong: #8a55ff/);
-  assert.match(styles, /rgba\(133, 78, 235, 0\.25\)/);
+  assert.match(styles, /:focus-visible/);
+  assert.doesNotMatch(styles, /overflow\s*:\s*hidden/);
   assert.doesNotMatch(page, /0000|192\.168\.0\.9|arnashonda|arnasj\.chatgpt\.site/i);
 });
