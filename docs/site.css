@@ -27,23 +27,25 @@ p,h1,h2,h3 { margin: 0; }
 .wordmark { gap: .7rem; font-size: 1.2rem; font-weight: 750; color: var(--ink); }
 .wordmark img { display: block; aspect-ratio: 1; }
 .wordmark small { display: block; color: var(--muted); font-size: .75rem; font-weight: 500; line-height: 1.25; }
-.workspace { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr); gap: clamp(1.5rem,3vw,5rem); align-items: center; padding: clamp(1rem,3dvh,3rem) var(--page-inset); }
+.workspace { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: clamp(1.5rem,3vw,5rem); align-items: center; padding: clamp(1rem,3dvh,3rem) var(--page-inset); }
 .workspace > section { min-inline-size: 0; }
-h1 { font-size: clamp(2.75rem,1rem + 4.2vw,7rem); font-weight: 740; letter-spacing: -.07em; line-height: .96; }
+.download-panel { max-inline-size: 42rem; }
+.setup { max-inline-size: 48rem; }
+h1 { font-size: clamp(2.25rem,1.25rem + 2.3vw,4rem); font-weight: 740; letter-spacing: -.05em; line-height: 1.05; }
 .intro { font-size: clamp(1rem,.65rem + .55vw,1.5rem); color: #cbc8d5; margin-block: 1.5rem; max-inline-size: 43ch; }
 .download { min-block-size: 52px; padding: .9rem 1.2rem; display: flex; align-items: center; gap: 1rem; justify-content: space-between; border-radius: 14px; text-decoration: none; background: linear-gradient(135deg,var(--accent-strong),#b06eff); color: #fff; box-shadow: 0 12px 36px rgba(131,76,238,.28); font-weight: 800; }
 .download:hover { background: linear-gradient(135deg,#9c6bff,#bf8aff); }
 .checksum { display: flex; align-items: center; inline-size: fit-content; min-block-size: 32px; margin-block-start: .5rem; font-size: .875rem; text-decoration: underline; }
-.requirements,.client-support { color: var(--muted); font-size: .875rem; margin-block-start: 1rem; }
+.requirements { color: var(--muted); font-size: .875rem; margin-block-start: 1rem; }
 h2 { font-size: clamp(1.5rem,1rem + 1.15vw,2.75rem); line-height: 1.08; letter-spacing: -.04em; }
 h3 { font-size: clamp(1rem,.8rem + .35vw,1.3rem); line-height: 1.2; margin-block-end: .4rem; }
 code { font-size: .9em; overflow-wrap: anywhere; }
 strong { color: var(--ink); font-weight: 700; }
-.agent-actions { position: relative; }
+.agent-actions { position: relative; margin-block-start: .65rem; }
 .instruction-card { display: block; inline-size: 100%; min-block-size: 44px; padding: 0; border: 1px solid #665079; border-radius: 16px; background: linear-gradient(145deg,#32243f,#21172d); color: var(--ink); box-shadow: 0 5px 20px #08051066; font: inherit; text-align: start; cursor: pointer; }
 .instruction-card:hover { background: linear-gradient(145deg,#443054,#30203f); border-color: var(--accent); }
 .instruction-card:active { background: #49345e; }
-.copy-heading { display: block; padding: 1rem; font-weight: 650; border-block-end: 1px solid #ffffff12; }
+.copy-heading { display: block; padding: .7rem 1rem; font-weight: 650; border-block-end: 1px solid #ffffff12; }
 #agent-instructions { display: block; padding: 1rem; white-space: pre-line; overflow-wrap: anywhere; font-size: clamp(.9375rem,.7rem + .2vw,1.125rem); line-height: 1.45; color: #e1d5ed; }
 #copy-status { position: absolute; inset-inline: 0; inset-block-end: calc(100% + .4rem); color: var(--ink); font-size: .875rem; z-index: 1; }
 #copy-status:not(:empty) { padding: .4rem .9rem; background: #39284f; border: 1px solid var(--accent); border-radius: 8px; }
@@ -56,7 +58,7 @@ footer { border-block-start: 1px solid var(--line); justify-content: space-betwe
 footer > span { display: flex; align-items: center; padding: .5rem var(--page-inset); }
 @media (min-width: 62rem) and (max-height: 800px) {
   .workspace { padding-block: .5rem; gap: 2rem; }
-  h1 { font-size: clamp(2.75rem,.8rem + 2.8vw,5rem); }
+  h1 { font-size: clamp(2.25rem,1rem + 2vw,3.25rem); }
   h2 { font-size: 1.65rem; }
   .intro { margin-block: 1rem; }
 }
@@ -69,7 +71,7 @@ footer > span { display: flex; align-items: center; padding: .5rem var(--page-in
 @media (max-width: 61.99rem) {
   .workspace { grid-template-columns: 1fr; padding-block: 2rem; gap: 2.5rem; }
   .download-panel { max-inline-size: 46rem; }
-  h1 { font-size: clamp(2.75rem,1.5rem + 6vw,5rem); }
+  h1 { font-size: clamp(2.25rem,1.5rem + 3vw,3.25rem); }
   .setup { border-block-start: 1px solid var(--line); padding-block-start: 1.5rem; }
   .masthead a,footer a { padding-inline: .6rem; }
 }
