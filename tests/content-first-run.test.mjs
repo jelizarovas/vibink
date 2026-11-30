@@ -5,8 +5,8 @@ import { readFile } from "node:fs/promises";
 test("the in-page toolbar explains hide, disconnect, and Surface Hub recovery", async () => {
   const content = await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 
-  assert.match(content, /title='Hide toolbar — still connected'/);
-  assert.match(content, /aria-label='Hide toolbar — still connected'/);
+  assert.match(content, /title='Hide toolbar and stop sharing'/);
+  assert.match(content, /aria-label='Hide toolbar and stop sharing'/);
   assert.match(content, /const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect\."/);
   assert.match(content, /Click the Vibink extension icon to reconnect/);
   assert.match(content, /if \(wasConnected\) \{[\s\S]{0,220}showToast\(/);
@@ -23,10 +23,10 @@ test("the in-page toolbar explains hide, disconnect, and Surface Hub recovery", 
   assert.match(content, /if \(!overlayIsVisible\(\)\) \{\s+await applyEnabled\(false\);\s+throw new Error/);
 
   assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)/);
-  assert.match(content, /\.vb-toolbar\{[^}]*width:128px[^}]*flex-direction:column/);
+  assert.match(content, /\.vb-toolbar\{[^}]*width:146px[^}]*flex-direction:column/);
   assert.match(content, /\.vb-tool-grid,\.vb-action-grid\{display:grid;grid-template-columns:repeat\(2/);
-  assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)[\s\S]*\.vb-tool,\.vb-action\{min-height:64px/);
-  assert.match(content, /\.vb-control-label\{[^}]*font:700 8px/);
+  assert.match(content, /@media\(hover:none\) and \(pointer:coarse\)[\s\S]*\.vb-tool,\.vb-action\{min-height:56px/);
+  assert.match(content, /\.vb-control-label\{[^}]*font:500 10px/);
   assert.doesNotMatch(content, /class=['"]vb-brand/);
   assert.doesNotMatch(content, /<span class=['"]vb-mark['"]>VI/);
 });

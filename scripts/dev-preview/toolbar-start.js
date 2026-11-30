@@ -1,6 +1,14 @@
 async function startPreview() {
   await globalThis.__VIBINK__.toggle();
   const click = selector => previewShadow.querySelector(selector).click();
+  if (previewState === 'select') click('[data-tool="select"]');
+  if (previewState === 'stylus') { click('[data-tool="select"]'); click('[data-tool="select"]'); click('[data-action="stylus"]'); }
+  if (['css','suggest'].includes(previewState)) {
+    const rect=document.querySelector('#sample-action').getBoundingClientRect();
+    globalThis.__VIBINK_PREVIEW__?.selectAt(rect.x+rect.width/2,rect.y+rect.height/2);
+    if (previewState === 'css') click('[data-action="css"]');
+  }
+  if (previewState === 'errors') globalThis.__VIBINK_PREVIEW__?.enableErrors();
   if (previewState === 'pen') click('[data-tool="pen"]');
   if (previewState === 'colors') click('[data-action="color"]');
   if (previewState === 'shapes') { click('[data-tool="rectangle"]'); click('[data-tool="rectangle"]'); }

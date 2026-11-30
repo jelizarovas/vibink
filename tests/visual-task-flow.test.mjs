@@ -41,7 +41,7 @@ test("assistant drawings and proposals remain separate from user annotations", a
   const content = await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 
   assert.match(content, /annotations: \[\],[\s\S]*assistantAnnotations: \[\],[\s\S]*activeProposal: null/);
-  assert.match(content, /state\.annotations\.forEach\(drawAnnotation\)/);
+  assert.match(content, /state\.annotations\.forEach\(annotation => \{ if \(!movingIds\.has\(annotation\.id\)\) drawAnnotation\(annotation\)/);
   assert.match(content, /state\.assistantAnnotations\.forEach/);
   assert.match(content, /\.vb-proposal-layer\{[^}]*pointer-events:none/);
   assert.match(content, /\.vb-proposal\{[^}]*pointer-events:auto/);
@@ -81,7 +81,7 @@ test("finger input passes through while pen and mouse ink use the capture-phase 
   assert.match(content, /shadow\.elementFromPoint\(event\.clientX, event\.clientY\) !== canvas/);
   assert.match(content, /if \(drawingPointerId !== null\) \{\s*pendingViewportInvalidation = true;/);
   assert.match(content, /if \(drawingPointerId !== null\) return;\s*if \(!reducedMotionQuery\?\.matches\) selectionDashOffset/);
-  assert.match(pointerSource, /else if \(draft && draft\.type !== "selection"\) \{\s*commit\(draft\)/);
+  assert.match(pointerSource, /else if \(draft && !\["selection", "annotation-move"\]\.includes\(draft\.type\)\) \{\s*commit\(draft\)/);
   assert.match(content, /penCursor\.dataset\.open = "false"/);
   assert.match(content, /penCursor\.dataset\.open = "true"/);
   assert.doesNotMatch(content, /state\.tool !== "hand" && penTipIsDown\(event\)/);
@@ -157,5 +157,5 @@ test("warm context is cached by event updates and a bounded four-second heartbea
   assert.match(content, /stylusTool: stylusEnabled && STYLUS_TOOLS\.has\(stylusTool\) \? stylusTool : "none"/);
   assert.match(content, /captureConsented: Boolean\(state\.captureDataUrl\)/);
   assert.match(content, /captureDataUrl: state\.captureDataUrl/);
-  assert.doesNotMatch(content.slice(0, content.indexOf("data-action='capture'")), /captureVisibleTab/);
+  assert.doesNotMatch(content, /captureVisibleTab/);
 });

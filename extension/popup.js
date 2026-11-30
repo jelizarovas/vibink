@@ -1,5 +1,31 @@
 import { parseConnectionString } from "./connection-string.js";
 
+const settingsButton = document.querySelector("#toggle-settings");
+const settingsPanel = document.querySelector("#settings-panel");
+const recordingShortcut = document.querySelector("#recording-shortcut");
+const settingsStatus = document.querySelector("#settings-status");
+const shortcutPreference = "vibink.recordingShortcut";
+settingsButton.addEventListener("click", () => {
+  settingsPanel.hidden = !settingsPanel.hidden;
+  settingsButton.setAttribute("aria-expanded", String(!settingsPanel.hidden));
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !settingsPanel.hidden) {
+    settingsPanel.hidden = true; settingsButton.setAttribute("aria-expanded", "false"); settingsButton.focus();
+  }
+});
+chrome.storage.local.get(shortcutPreference).then(stored => {
+  recordingShortcut.checked = stored[shortcutPreference] !== false;
+  recordingShortcut.disabled = false;
+}).catch(() => { settingsStatus.textContent = "Could not load settings. Reopen the popup."; });
+recordingShortcut.addEventListener("change", async () => {
+  const enabled = recordingShortcut.checked;
+  recordingShortcut.disabled = true;
+  try { await chrome.storage.local.set({ [shortcutPreference]: enabled }); settingsStatus.textContent = ""; }
+  catch { recordingShortcut.checked = !enabled; settingsStatus.textContent = "Could not save. Try again."; }
+  finally { recordingShortcut.disabled = false; }
+});
+
 const elements = {
   close: document.querySelector("#close-popup"),
   input: document.querySelector("#connection-string"),

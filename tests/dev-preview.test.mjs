@@ -33,7 +33,13 @@ test("dev routes serve real allowlisted sources without exposing workspace files
     for (const [route, file] of [["/site/index.html", "docs/index.html"], ["/site/assets/vibink-demo.png", "docs/assets/vibink-demo.png"], ["/extension/content.js", "extension/content.js"]]) {
       const response = await fetch(address + route);
       assert.equal(response.status, 200);
-      assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL("../" + file, import.meta.url)));
+      const original=await readFile(new URL("../" + file, import.meta.url));
+      const actual=Buffer.from(await response.arrayBuffer());
+      if(route==="/extension/content.js"){
+        assert.equal(original.includes("__VIBINK_PREVIEW__"),false,"fixture setup hooks never enter packaged source");
+        const stripped=actual.toString().replace("globalThis.__VIBINK_PREVIEW__ = { selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; ","");
+        assert.equal(stripped,original.toString());
+      }else assert.deepEqual(actual,original);
     }
     for (const path of ["/.git/config", "/package.json", "/site/../README.md", "/site/%2e%2e/AGENTS.md", "/extension/background.js", "/dev/../../bridge/vibink-bridge.mjs"]) {
       assert.equal((await fetch(address + path)).status, 404, path);

@@ -29,7 +29,7 @@ When the work and relevant checks are complete, call `vibink_complete_task`. A `
 
 ## Walkthrough intake
 
-When the owner is narrating issues or `browser.walkthrough` is active, gather issues without editing the reviewed application's source. Ask the owner to use Walkthrough > Start sharing once. Use `vibink_get_view` for fresh views as needed; `include_capture` alone returns only the earlier one-shot capture.
+When the owner asks to collect issues, gather issues without editing the reviewed application's source. Opening the connected toolbar enables on-demand view sharing; hiding it stops sharing. An active `browser.walkthrough` means sharing is available, not that intake was requested. Use `vibink_get_view` for fresh views as needed; `include_capture` alone returns only the earlier one-shot capture.
 
 For each issue, preserve the concern and desired result, then call `vibink_record_issue` with a stable `issue-<UUID>` ID and the exact current `expected_sequence`. A successful save persists the screenshot, pending area GIF, route, viewport, sanitized selection/context, and annotations privately outside repositories. Default save-then-clear prepares the next issue without claiming implementation is complete. On failure retain marks; reread changed context. Reuse the ID on retry, which never clears newer marks.
 

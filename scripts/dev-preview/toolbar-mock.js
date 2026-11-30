@@ -29,5 +29,5 @@ globalThis.chrome = {
       setTimeout(() => callback(result), message.path === '/feedback' ? 300 : 20);
     },
   },
-  storage: { local: { get: async () => ({}), set: async () => {} } },
+  storage: globalThis.previewStorage,
 };

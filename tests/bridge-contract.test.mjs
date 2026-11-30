@@ -542,7 +542,7 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.doesNotMatch(background, /startsWith\("10\."\)|startsWith\("192\.168\."\)/);
   assert.match(content, /pageInstanceId: state\.pageInstanceId/);
   assert.match(content, /captureConsented: Boolean\(state\.captureDataUrl\)/);
-  assert.match(content, /const shared = await publishState\(true\)/);
+  assert.doesNotMatch(content, /data-action=['"]capture['"]/);
   assert.match(content, /state\.captureDataUrl = null/);
   assert.match(content, /diagnosticsEnabled: state\.diagnosticsEnabled/);
   assert.match(popup, /parseConnectionString\(elements\.input\.value\)/);
@@ -610,9 +610,8 @@ test("content state clears privacy-bound context and preserves host-page interac
   assert.match(content, /location\.hash/);
   assert.match(content, /window\.addEventListener\("hashchange", handleNavigationChange/);
   assert.match(content, /setInterval\(handleNavigationChange, 250\)/);
-  assert.match(content, /const navigationAtConsent = navigationFingerprint\(\)/);
-  assert.match(content, /captureContextMatches\(\{/);
-  assert.match(content, /const cleared = await publishState\(true\)/);
+  const walkthrough = await readFile(new URL("../extension/walkthrough.js", import.meta.url), "utf8");
+  assert.match(walkthrough, /if \(!matches\(\)\) \{ await post\(\{ error: "Page or selection changed during capture/);
   assert.match(keyboardSource, /eventTargetsEditableControl\(event\)/);
   assert.match(keyboardSource, /state\.history\.length/);
   assert.match(keyboardSource, /undo\(\)/);
@@ -629,7 +628,7 @@ test("content state clears privacy-bound context and preserves host-page interac
   assert.equal(epochScopedBridgeRequestCount, bridgeRequestCount);
   assert.match(content, /activationEpoch: 0/);
   assert.match(content, /activationEpoch: state\.activationEpoch,[\s\S]{0,100}sequence: state\.sequence/);
-  assert.match(content, /type: "VIBINK_CAPTURE"[\s\S]{0,100}activationEpoch,/);
+  assert.match(walkthrough, /type: "VIBINK_CAPTURE"[\s\S]{0,100}activationEpoch: state\.activationEpoch/);
   assert.match(content, /state\.activationEpoch = activationEpoch/);
   assert.match(content, /type: "VIBINK_STATE_CHANGED"[\s\S]{0,120}activationEpoch,[\s\S]{0,60}enabled: false/);
 });

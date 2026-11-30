@@ -7,10 +7,11 @@ import { parseConnectionString } from "../extension/connection-string.js";
 const valid = "http://127.0.0.1:59645?pin=012345";
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {}, offline = false, confirmReset = true, resetError = null, recovered = false, disconnectError = null } = {}) {
-  const elements = new Map(), calls = [], windowEvents = {}, timers = new Set();
+  const elements = new Map(), calls = [], windowEvents = {}, timers = new Set(), preferences = {};
   let paired = false, closed = false, finishStatus;
   let bridgeOffline = offline, storedSession = offline, statusReads = 0;
   const document = { body: { dataset: {} }, activeElement: null,
+    addEventListener(type, handler) { windowEvents[type] = handler; },
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, {
         value: "", textContent: selector === "#prompt-label" ? "Connect Vibink to this chat." : "", hidden: false, inert: selector === "#agent-prompt-panel", disabled: false, dataset: {}, attrs: {}, handlers: {},
@@ -27,7 +28,7 @@ async function harness({ permission = true, pairError = null, configureError = n
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
     window: { close() { closed = true; }, confirm() { calls.push({type:"confirm"}); return confirmReset; }, addEventListener(type,fn) { windowEvents[type] = fn; } },
     navigator: { clipboard: { writeText: writeClipboard, readText: clipboard } },
-    chrome: { permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
+    chrome: { storage: { local: { async get(){return preferences;},async set(values){Object.assign(preferences,values);} } }, permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
       runtime: { id: "a".repeat(32), sendMessage(message, callback) {
         calls.push(message);
         if (message.type === "VIBINK_GET_STATUS") { if (delayedStatus) finishStatus=()=>callback(status()); else callback(status()); }
@@ -44,7 +45,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   vm.runInContext(source, context);
   await tick();
   const input = elements.get("#connection-string");
-  return { elements, calls, document, input, windowEvents, finishStatus:()=>finishStatus(), fireTimers() { for (const fn of timers) fn(); timers.clear(); }, get closed() { return closed; },
+  return { elements, calls, document, input, windowEvents, preferences, finishStatus:()=>finishStatus(), fireTimers() { for (const fn of timers) fn(); timers.clear(); }, get closed() { return closed; },
     async submit(value = valid) { input.value=value; elements.get("#connection-form").handlers.submit({preventDefault(){}}); await tick(); },
   };
 }
@@ -225,13 +226,21 @@ test("agent prompt includes this browser's extension ID and can be copied manual
 
 test("popup exposes a single labeled field, compact header controls and no build panel", async () => {
   const [html,css,source]=await Promise.all(["popup.html","popup.css","popup.js"].map(file=>readFile(new URL(`../extension/${file}`,import.meta.url),"utf8")));
-  assert.equal([...html.matchAll(/<input\b/g)].length,1);
+  assert.equal([...html.matchAll(/<input\b[^>]*type="text"/g)].length,1);
   assert.match(html, /<form[^>]+method="post"/); assert.match(html,/form-action 'none'/);
   assert.match(html,/for="connection-string"/); assert.match(html,/aria-describedby="connection-hint"/);
   assert.doesNotMatch(html, /find-tasks|local-task|pairing-pin|<details|build-origin|build-fingerprint|offline-actions|forget-offline|id="retry"/);
   assert.match(html,/aria-label="Close popup"/); assert.match(html,/aria-label="Help"/); assert.match(html,/aria-label="Vibink on GitHub"/);
   assert.match(html,/id="status-label"[^>]+role="img"/); assert.match(html,/id="installed-version"/);
   assert.match(css,/min-block-size: 48px/); assert.match(css,/:focus-visible/);
-  assert.doesNotMatch(source,/VIBINK_FIND_TASKS|chrome\.storage|fetch\(|chrome\.tabs/);
+  assert.doesNotMatch(source,/VIBINK_FIND_TASKS|fetch\(|chrome\.tabs/);
   for(const match of source.matchAll(/document\.querySelector\("#([^"\)]+)"\)/g)) assert.ok(html.includes(`id="${match[1]}"`), match[1]);
+});
+
+test("popup settings persist only the recording shortcut preference",async()=>{
+  const h=await harness(),toggle=h.elements.get("#recording-shortcut");
+  assert.equal(toggle.checked,true);assert.equal(toggle.disabled,false);
+  toggle.checked=false;await toggle.handlers.change();
+  assert.deepEqual(h.preferences,{"vibink.recordingShortcut":false});
+  toggle.checked=true;await toggle.handlers.change();assert.equal(h.preferences["vibink.recordingShortcut"],true);
 });

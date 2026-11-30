@@ -14,20 +14,21 @@ const mockJs = `let view=new URLSearchParams(location.search).get('preview_state
 const endpoint='http://127.0.0.1:59645';
 let previewPrimed=false;
 function primeErrorPreview(){if(previewPrimed||!['expired','denied','restricted'].includes(view))return;previewPrimed=true;const input=document.querySelector('#connection-string');input.value=endpoint+'?pin=123456';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#connection-form').requestSubmit();}
-globalThis.chrome={runtime:{id:'abcdefghijklmnopabcdefghijklmnop',getManifest:()=>({version:'__PREVIEW_VERSION__'}),sendMessage:(message,callback)=>setTimeout(()=>{
+globalThis.chrome={storage:globalThis.previewStorage,runtime:{id:'abcdefghijklmnopabcdefghijklmnop',getManifest:()=>({version:'__PREVIEW_VERSION__'}),sendMessage:(message,callback)=>setTimeout(()=>{
 let result={ok:true};if(message.type==='VIBINK_GET_STATUS')result={ok:true,config:{baseUrl:endpoint},health:{ok:view!=='offline'},paired:paired&&view!=='offline',hasStoredSession:paired,active};
 else if(message.type==='VIBINK_PAIR'){if(view==='expired')result={ok:false,error:'The PIN has expired. Ask your agent for a fresh connection string.'};else paired=true;}
 else if(message.type==='VIBINK_TOGGLE_ACTIVE'){if(view==='restricted')result={ok:false,error:'Open an ordinary webpage to use the toolbar.'};else active=!active;}
 else if(['VIBINK_DISCONNECT','VIBINK_FORGET_OFFLINE_SESSION'].includes(message.type)){paired=false;active=false;if(view==='offline')view='ready';}
 else if(message.type==='VIBINK_FIND_TASKS')result={ok:true,tasks:[]};callback(result);if(message.type==='VIBINK_GET_STATUS')queueMicrotask(primeErrorPreview);},120)},permissions:{request:async()=>view!=='denied',contains:async()=>true}};
 window.close=()=>parent.postMessage({kind:'popup-close'},location.origin);
+window.addEventListener('load',()=>{if(view==='settings')document.querySelector('#toggle-settings').click();});
 // Same-origin preview: fit the frame before paint. Posting the height to the
 // parent deferred the resize and briefly introduced scrollbars during expansion.
 new ResizeObserver(()=>{const frame=window.frameElement;if(frame)frame.style.height=(Math.ceil(document.querySelector('main').getBoundingClientRect().height)+2)+'px';}).observe(document.querySelector('main'));`;
 
 const extensionAssets = new Set([...files, "compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"]);
 const siteAssets = new Set(["index.html", "site.css", "site.js", "vibink-mark.svg", "assets/vibink-demo.png"]);
-const devAssets = new Set(["shell.css", "shell.js", "toolbar-mock.js", "toolbar-start.js"]);
+const devAssets = new Set(["shell.css", "shell.js", "toolbar-mock.js", "toolbar-start.js", "settings-mock.js"]);
 async function revision() {
   const watched = [...extensionAssets].map(file => join(root, "extension", file));
   watched.push(...[...siteAssets].map(file => join(root, "docs", file)));
@@ -53,11 +54,16 @@ const server = createServer(async (req, res) => {
     else if (path.startsWith("extension/") && extensionAssets.has(path.slice(10))) asset = join(root, "extension", path.slice(10));
     if (asset) {
       res.setHeader("Content-Type", types[asset.split('.').pop()] || "application/octet-stream");
+      if(path === "extension/content.js") {
+        // Fixture-only setup hooks; never written to extension/ or packaged output.
+        const source=await readFile(asset,"utf8");
+        res.end(source.replace("globalThis.__VIBINK__ = {", "globalThis.__VIBINK_PREVIEW__ = { selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; globalThis.__VIBINK__ = {")); return;
+      }
       res.end(await readFile(asset)); return;
     }
     if (!files.has(path)) { res.writeHead(404); res.end(); return; }
     let content = await readFile(join(root, "extension", path), "utf8");
-    if (path === "popup.html") content = content.replace('<script type="module" src="popup.js">', '<script src="/preview-mock.js"></script><script type="module" src="popup.js">');
+    if (path === "popup.html") content = content.replace('<script type="module" src="popup.js">', '<script src="/dev/settings-mock.js"></script><script src="/preview-mock.js"></script><script type="module" src="popup.js">');
     res.setHeader("Content-Type", `${types[path.split('.').pop()] || 'text/plain'}; charset=utf-8`);
     res.end(content);
   } catch { res.writeHead(404); res.end(); }
