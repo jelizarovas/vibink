@@ -2,7 +2,6 @@
   if (globalThis.__VIBINK__) return;
 
   const {
-    captureContextMatches,
     createSerialQueue,
     sameOwner,
   } = globalThis.__VIBINK_LIFECYCLE__;
@@ -17,7 +16,7 @@
 
   const TOOL_META = {
     hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "H" },
-    select: { label: "Select component or area", shortLabel: "Select", icon: "select", shortcut: "V" },
+    select: { label: "Select component, area or annotation", shortLabel: "Select", icon: "select", shortcut: "V" },
     pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "P" },
     highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "Shift+P" },
     arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "A" },
@@ -82,8 +81,19 @@
   ];
   const PNG_DATA_URL_PREFIX = "data:image/png;base64,";
   const STORAGE_POSITION = "vibink.toolbar";
+  const COLOR_DEFAULTS = { pen: "#38bdf8", highlighter: "#facc15", arrow: "#ef4444", rectangle: "#a78bfa", text: "#ffffff", ruler: "#34d399" };
+  const toolColors = { ...COLOR_DEFAULTS };
+  const changedToolColors = new Set();
+  const WIDTH_DEFAULTS = { pen: 3, highlighter: 14, arrow: 3 };
+  const toolWidths = { ...WIDTH_DEFAULTS };
+  const changedToolWidths = new Set();
+  const widthKey = tool => `vibink.width.${tool}`;
+  let colorTool = "pen";
+  const colorKey = tool => `vibink.color.${tool}`;
+  const coloredTool = tool => tool === "ellipse" ? "rectangle" : Object.hasOwn(COLOR_DEFAULTS, tool) ? tool : null;
+  const colorForTool = tool => toolColors[coloredTool(tool) || colorTool];
   const PAGE_INSTANCE_ID = randomUuid();
-  const DEFAULT_STATUS = "Select, draw, or capture. Voice stays in Codex.";
+  const DEFAULT_STATUS = "Select or annotate the page.";
   let walkthrough = null;
   const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect.";
 
@@ -96,7 +106,7 @@
     pendingSelectionInvalidation: false,
     enabled: false,
     tool: "hand",
-    color: "#a78bfa",
+    color: COLOR_DEFAULTS.pen,
     annotations: [],
     assistantAnnotations: [],
     assistantOverlays: [],
@@ -131,15 +141,21 @@
     highlighter: "<path d='m5 15 7-7 4 4-7 7H5Z'/><path d='m14 6 4 4'/><path d='M4 20h10'/>",
     arrow: "<path d='M5 19 19 5'/><path d='M10 5h9v9'/>",
     rectangle: "<rect x='4' y='5' width='16' height='14' rx='2'/>",
+    squareRectangle: "<rect x='4' y='5' width='16' height='14'/>",
+    roundedRectangle: "<rect x='4' y='5' width='16' height='14' rx='5'/>",
+    circle: "<circle cx='12' cy='12' r='8'/>",
     ellipse: "<ellipse cx='12' cy='12' rx='8' ry='6.5'/>",
     text: "<path d='M5 6h14'/><path d='M12 6v13'/><path d='M8 19h8'/>",
     ruler: "<path d='m5 17 12-12 3 3L8 20Z'/><path d='m13 7 2 2'/><path d='m10 10 2 2'/><path d='m7 13 2 2'/>",
     undo: "<path d='M9 7 5 11l4 4'/><path d='M6 11h7a5 5 0 0 1 5 5v1'/>",
     redo: "<path d='M15 7 19 11l-4 4'/><path d='M18 11H11a5 5 0 0 0-5 5v1'/>",
     stylus: "<path d='M7 17v4'/><path d='m12 4 8 8-8.5 8.5H7v-4.5Z'/><path d='m15 7 2 2'/>",
-    clear: "<path d='m7 8 10 10'/><path d='m17 8-10 10'/><path d='M4 4h16'/>",
     diagnostics: "<path d='M12 4 3.5 19h17Z'/><path d='M12 9v4'/><path d='M12 16h.01'/>",
-    capture: "<rect x='4' y='6' width='16' height='13' rx='2'/><path d='m8 6 1-2h6l1 2'/><circle cx='12' cy='12.5' r='3'/>",
+    snapshot: "<rect x='3' y='5' width='18' height='15' rx='2'/><path d='m8 5 1-2h6l1 2'/><circle cx='12' cy='12' r='3'/>",
+    copyImage: "<rect x='8' y='8' width='13' height='13' rx='2'/><path d='M16 8V3H3v13h5'/>",
+    recordArea: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><circle cx='12' cy='12' r='4'/>",
+    stopRecording: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><rect x='8' y='8' width='8' height='8' fill='currentColor' stroke='none'/>",
+    recordingReady: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 12l3 3 5-6'/>",
     info: "<circle cx='12' cy='12' r='9'/><path d='M12 11v6'/><path d='M12 7h.01'/>",
     suggest: "<path d='M9 18h6'/><path d='M10 21h4'/><path d='M8.5 15.5A6 6 0 1 1 15.5 15.5L14 17h-4Z'/>",
     css: "<path d='m8 7-4 5 4 5'/><path d='m16 7 4 5-4 5'/><path d='m14 4-4 16'/>",
@@ -148,6 +164,7 @@
     reject: "<path d='m6 6 12 12'/><path d='m18 6-12 12'/>",
     resize: "<path d='M8 16 16 8'/><path d='M11 16h5v-5'/>",
     eraser: "<path d='m7 17-3-3 8.5-8.5a2.1 2.1 0 0 1 3 0l3 3a2.1 2.1 0 0 1 0 3L13 17Z'/><path d='M7 17h10'/><path d='m10 8 6 6'/>",
+    bucket: "<path d='m4 11 7-7 8 8-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3Z'/><path d='m7 2 5 5M4 12h15'/><path d='M20 15s-2 2.5-2 4a2 2 0 0 0 4 0c0-1.5-2-4-2-4Z' fill='currentColor' stroke='none'/>",
   };
 
   function iconSvg(name) {
@@ -534,21 +551,23 @@
     ".vb-assistant-overlay img{display:block;width:100%;height:100%;pointer-events:none;user-select:none}",
     ".vb-assistant-overlay-label{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:3px 5px;border-radius:5px;background:rgba(17,17,19,.88);color:#fafafa;font:600 10px/1.25 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}",
     ".vb-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none;touch-action:none}",
+    ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none;opacity:.16}.vb-select-hover[hidden]{display:none}",
+    ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:1px solid #fff;border-radius:2px;background:#362449;box-sizing:border-box;transition:background-color .12s}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{background:#c4b5fd}.vb-resize-handle:focus-visible{outline:none}.vb-resize-handle:active::after{background:#fff}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
     ".vb-proposal-layer{position:fixed;inset:0;z-index:2;pointer-events:none}",
     ".vb-proposal{position:absolute;min-width:88px;min-height:72px;border:2px dashed var(--proposal-color,#a78bfa);border-radius:12px;background:rgba(109,40,217,.14);box-shadow:0 0 0 1px rgba(10,10,12,.7),0 0 28px rgba(167,139,250,.28);pointer-events:auto;touch-action:none;animation:vb-proposal-pulse 1.8s ease-in-out infinite}",
     ".vb-proposal[hidden]{display:none}",
-    ".vb-proposal-head{display:flex;align-items:center;gap:6px;min-height:38px;padding:5px 7px;border-radius:9px 9px 0 0;background:rgba(17,17,19,.92);cursor:move;touch-action:none}",
+    ".vb-proposal-head{display:flex;align-items:center;gap:6px;min-height:38px;padding:5px 7px;border-radius:9px 9px 0 0;background:rgba(17,17,19,.92);cursor:grab;touch-action:none}",
     ".vb-proposal-kicker{flex:0 0 auto;padding:2px 5px;border-radius:4px;background:var(--proposal-color,#a78bfa);color:#111113;font:900 9px/1.2 system-ui;letter-spacing:.08em}",
     ".vb-proposal-label{min-width:0;flex:1;height:28px;border:1px solid #52525b;border-radius:6px;padding:0 6px;background:#09090b;color:#fff;font:600 11px/1 system-ui}",
     ".vb-proposal-actions{position:absolute;left:6px;bottom:6px;display:flex;gap:5px;padding:4px;border-radius:9px;background:rgba(17,17,19,.92);pointer-events:auto}",
     ".vb-proposal-action{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px;border:1px solid #52525b;border-radius:7px;background:#27272a;color:#fff;font:700 10px/1 system-ui;cursor:pointer;touch-action:manipulation}",
     ".vb-proposal-action[data-decision='approved']{border-color:#34d399;background:#064e3b}",
     ".vb-proposal-action[data-decision='rejected']{border-color:#fb7185;background:#4c0519}",
-    ".vb-proposal-resize{position:absolute;right:-7px;bottom:-7px;display:grid;place-items:center;width:34px;height:34px;border:2px solid #111113;border-radius:9px;background:var(--proposal-color,#a78bfa);color:#111113;cursor:nwse-resize;pointer-events:auto;touch-action:none}",
+    ".vb-proposal-resize{position:absolute;right:-7px;bottom:-7px;display:grid;place-items:center;width:34px;height:34px;border:2px solid #111113;border-radius:9px;background:var(--proposal-color,#a78bfa);color:#111113;cursor:pointer;pointer-events:auto;touch-action:none}",
     "@keyframes vb-proposal-pulse{0%,100%{filter:saturate(.9);opacity:.82}50%{filter:saturate(1.25);opacity:1}}",
-    ".vb-toolbar{--vb-corner:12px;--vb-header-size:44px;position:fixed;top:14px;right:14px;z-index:4;width:128px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid rgba(255,255,255,.14);border-radius:var(--vb-corner);background:rgba(17,17,19,.95);box-shadow:0 18px 48px rgba(0,0,0,.34);backdrop-filter:blur(18px);overflow:auto;overscroll-behavior:contain;user-select:none}",
+    ".vb-toolbar{--vb-corner:12px;--vb-header-size:48px;position:fixed;top:14px;right:14px;z-index:4;width:146px;max-height:calc(100vh - 28px);display:flex;flex-direction:column;pointer-events:auto;border:1px solid #47394f;border-radius:var(--vb-corner);background:radial-gradient(ellipse at top right,#322042,transparent 65%),#0d0a13;box-shadow:0 18px 48px rgba(0,0,0,.34);overflow:auto;overscroll-behavior:contain;user-select:none}",
     ".vb-toolbar[data-temporary-select='true']{border-color:#38bdf8;box-shadow:0 0 0 2px rgba(56,189,248,.24),0 18px 48px rgba(0,0,0,.34)}",
-    ".vb-toolbar-head{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;border-bottom:1px solid #34343a}",
+    ".vb-toolbar-head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0;border-bottom:1px solid #34343a}",
     ".vb-grip{position:relative;display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;height:44px;border-radius:7px;background:#222228;cursor:grab;touch-action:none}",
     ".vb-grip:active{cursor:grabbing}",
     ".vb-logo{display:block;width:22px;height:22px;border-radius:6px}",
@@ -559,25 +578,24 @@
     ".vb-pen-cursor[data-open='true']{opacity:1}",
     ".vb-pen-cursor .vb-icon{display:none}",
     ".vb-tool-grid,.vb-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0}",
-    ".vb-tool-grid>.vb-tool:last-child:nth-child(odd){grid-column:1/-1}",
+    ".vb-tool-grid>.vb-tool:last-child:nth-child(odd),.vb-action-grid:not(.vb-walkthrough-controls)>.vb-action:last-child:nth-child(odd){grid-column:1/-1}",
     ".vb-action-grid{border-top:1px solid #34343a}",
-    ".vb-tool,.vb-action{position:relative;display:flex;min-width:0;min-height:44px;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;border:1px solid transparent;border-radius:7px;background:transparent;color:#d4d4d8;cursor:pointer;touch-action:manipulation}",
-    ".vb-tool:hover,.vb-action:hover{background:#2a2a30;color:#fff}",
-    ".vb-tool[data-stylus='true']{box-shadow:inset 0 0 0 2px #22d3ee}",
-    ".vb-tool[aria-pressed='true']{border-color:#8b5cf6;background:#6d28d9;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}",
-    ".vb-tool[aria-pressed='true'][data-stylus='true']{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 2px #67e8f9}",
-    ".vb-action[aria-pressed='true']{border-color:#f59e0b;background:#78350f;color:#fef3c7}",
-    ".vb-action[data-action='clear']{color:#fda4af}",
-    ".vb-action[data-action='clear']:hover{border-color:#fb7185;background:#4c0519;color:#fff}",
+    ".vb-tool,.vb-action{position:relative;display:flex;min-width:0;min-height:48px;flex-direction:column;align-items:center;justify-content:center;padding:4px;border:0;border-radius:0;background:transparent;color:#c5bdcf;cursor:pointer;touch-action:manipulation}",
+    ".vb-tool:hover:not(:disabled),.vb-action:hover:not(:disabled){background:#392a49;color:#fff}",
+    ".vb-tool[data-stylus='true']::after{content:'';position:absolute;right:7px;top:7px;width:5px;height:5px;border-radius:50%;background:#67e8f9}",
+    ".vb-tool[data-tool='select'][data-stylus='true']::after{right:auto;left:7px}",
+    ".vb-tool[aria-pressed='true'],.vb-action[aria-pressed='true']{background:#7135c8;color:#fff}",
     ".vb-icon{display:block;width:16px;height:16px;flex:0 0 16px}",
     ".vb-toolbar .vb-icon{width:24px;height:24px;flex:0 0 24px}",
     ".vb-toolbar .vb-tool,.vb-toolbar .vb-action,.vb-toolbar .vb-grip{border-radius:0;padding:4px}",
     ".vb-toolbar-head>.vb-action,.vb-toolbar-head>.vb-grip{height:var(--vb-header-size);min-height:var(--vb-header-size)}",
-    ".vb-toolbar-head .vb-logo{width:24px;height:24px;flex:0 0 24px}",
+    ".vb-toolbar-head .vb-logo{width:36px;height:36px;flex:0 0 36px}.vb-grip .vb-eraser-slot,.vb-grip .vb-eraser-ring{width:36px;height:36px;flex-basis:36px}.vb-grip .vb-dot{right:calc(50% - 22px);top:calc(50% - 22px)}",
     ".vb-toolbar .vb-grip{border-top-left-radius:calc(var(--vb-corner) - 1px)}",
     ".vb-toolbar [data-action='close']{border-top-right-radius:calc(var(--vb-corner) - 1px)}",
-    ".vb-toolbar:has(>.vb-panel-note:empty)>[data-action='record-area']{border-radius:0 0 calc(var(--vb-corner) - 1px) calc(var(--vb-corner) - 1px)}",
-    ".vb-toolbar .vb-tool:focus-visible,.vb-toolbar .vb-action:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}",
+    ".vb-toolbar:has(>.vb-panel-note:empty)>.vb-walkthrough-controls>.vb-action:nth-last-child(2){border-bottom-left-radius:calc(var(--vb-corner) - 1px)}.vb-toolbar:has(>.vb-panel-note:empty)>.vb-walkthrough-controls>.vb-action:last-child{border-bottom-right-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-action[data-action='record-area'][aria-pressed='true']{background:#881337;border-color:#fb7185;color:#fff1f2}",
+    ".vb-action[data-action='record-area'][data-ready='true']{color:#6ee7b7}",
+    ".vb-toolbar .vb-tool:focus-visible,.vb-toolbar .vb-action:focus-visible{outline:none;background:#a88ac8;color:#17111f}",
     ".vb-toolbar-head,.vb-tool-grid,.vb-action-grid{flex-shrink:0}",
     ".vb-action:disabled{opacity:.4;cursor:default}",
     ".vb-color-swatch{width:24px;height:24px;flex:none;border:1px solid #a1a1aa;border-radius:5px;background:#a78bfa}",
@@ -588,19 +606,28 @@
     ".vb-ruler-label{position:absolute;min-height:28px;padding:0;border:2px solid transparent;background:transparent;cursor:pointer;pointer-events:auto;border-radius:3px}",
     ".vb-ruler-label[aria-pressed='true']{border-color:#fff}",
     ".vb-ruler-label:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}",
-    ".vb-control-label{display:block;max-width:100%;overflow:hidden;color:inherit;font:700 8px/1.1 system-ui;text-align:center;text-overflow:ellipsis;white-space:nowrap}",
+    ".vb-control-label{display:block;max-width:100%;margin-top:3px;overflow:hidden;color:inherit;font:500 10px/1.1 system-ui;text-align:center;text-overflow:ellipsis;white-space:nowrap}",
     ".vb-action[data-unread='true']::after{content:'';position:absolute;top:calc(50% - 18px);right:calc(50% - 18px);width:6px;height:6px;border:2px solid #18181b;border-radius:99px;background:#38bdf8;pointer-events:none}",
     ".vb-color-control{grid-column:1/-1;display:flex;min-height:32px;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:7px;color:#d4d4d8;font:700 8px/1 system-ui;cursor:pointer}",
     ".vb-color-control:hover{background:#2a2a30;color:#fff}",
     ".vb-color{width:20px;height:20px;border:0;padding:1px;border-radius:5px;background:#27272a;cursor:pointer;touch-action:manipulation}",
-    ".vb-panel{position:fixed;z-index:5;width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;pointer-events:auto;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(17,17,19,.97);box-shadow:0 18px 48px rgba(0,0,0,.38);color:#fafafa}",
+    ".vb-eraser-slot{position:relative;display:block;width:24px;height:24px;flex:0 0 24px}.vb-eraser-ring{position:absolute;inset:0;width:24px;height:24px;opacity:0;pointer-events:none}.vb-eraser-slot>.vb-icon,.vb-eraser-ring{transition:opacity .1s ease-out}.vb-eraser-slot[data-holding='true']>.vb-icon{opacity:0}.vb-eraser-slot[data-holding='true']>.vb-eraser-ring{opacity:1}",
+    "@media(prefers-reduced-motion:reduce){.vb-eraser-slot>.vb-icon,.vb-eraser-ring{transition:none}}",
+    ".vb-eraser-label{display:grid;overflow:hidden}.vb-eraser-label>span{grid-area:1/1;transition:opacity .12s ease-out,transform .12s ease-out}.vb-eraser-label>[data-label='clear']{opacity:0;transform:translateY(6px)}.vb-eraser-label[data-holding='true']>[data-label='normal']{opacity:0;transform:translateY(-6px)}.vb-eraser-label[data-holding='true']>[data-label='clear']{opacity:1;transform:translateY(0)}",
+    "@media(prefers-reduced-motion:reduce){.vb-eraser-label>span{transition:none;transform:none!important}}",
+    ".vb-area-actions{position:fixed;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(232px,calc(100vw - 16px));border:1px solid #665874;border-radius:10px;background:#1c1427;pointer-events:auto;box-shadow:0 4px 16px #0005}",
+    ".vb-area-actions[hidden]{display:none}.vb-area-actions>.vb-action:first-child{border-radius:9px 0 0 9px}.vb-area-actions>.vb-action:last-child{border-radius:0 9px 9px 0}.vb-area-actions .vb-icon{width:24px;height:24px;flex-basis:24px}",
+    ".vb-area-actions .vb-action{transition:background-color .14s}.vb-area-actions .vb-action:focus-visible{outline:none;background:#a88ac8;color:#17111f}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:translateY(2px)}",
+    "@media(prefers-reduced-motion:reduce){.vb-area-actions .vb-action{transition:none}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:none}}",
+    ":host([data-vibink-snapshot]) *{visibility:hidden!important}",
+    ".vb-panel{position:fixed;z-index:5;width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;pointer-events:auto;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:radial-gradient(ellipse at top right,#322042,transparent 65%),#0d0a13;box-shadow:0 18px 48px rgba(0,0,0,.38);color:#fafafa}",
     ".vb-panel[hidden]{display:none}",
-    ".vb-panel-head{display:flex;align-items:center;gap:8px;min-height:46px;padding:7px 8px;border-bottom:1px solid #34343a;cursor:move;touch-action:none}",
-    ".vb-panel-title{min-width:0;flex:1;font:800 12px/1.2 system-ui}",
-    ".vb-panel-close{display:grid;place-items:center;width:34px;height:34px;border:1px solid #3f3f46;border-radius:8px;background:#27272a;color:#fff;cursor:pointer}",
-    ".vb-panel-body{display:grid;gap:9px;padding:10px}",
-    ".vb-panel-copy{margin:0;color:#d4d4d8;font:500 11px/1.45 system-ui;white-space:pre-wrap}",
-    ".vb-panel-status{padding:8px;border:1px solid #3f3f46;border-radius:9px;background:#09090b;color:#e4e4e7;font:600 11px/1.4 system-ui}",
+    ".vb-panel-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0;border-bottom:1px solid #47394f;cursor:grab;touch-action:none}",
+    ".vb-panel-title{min-width:0;flex:1;padding:12px 16px;font:650 14px/1.2 system-ui}",
+    ".vb-panel-close{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;padding:12px;border:0;border-radius:0 13px 0 0;background:transparent;color:#c5bdcf;cursor:pointer}",
+    ".vb-panel-body{display:grid;gap:12px;padding:16px}",
+    ".vb-panel-copy{margin:0;color:#d4d4d8;font:400 13px/1.45 system-ui;white-space:pre-wrap}",
+    ".vb-panel-status{padding:0;color:#f7f4ff;font:500 13px/1.4 system-ui}",
     ".vb-panel-note{margin:0;color:#a1a1aa;font:500 10px/1.4 system-ui}",
     ".vb-css-badge{padding:4px 7px;border-radius:6px;background:#312e81;color:#c4b5fd;font:900 9px/1.2 system-ui;letter-spacing:.08em}",
     ".vb-css-field{display:grid;grid-template-columns:82px 1fr 62px;align-items:center;gap:7px;color:#e4e4e7;font:700 10px/1.2 system-ui}",
@@ -613,8 +640,26 @@
     ".vb-toast[data-open='true']{opacity:1;transform:translate(-50%,0)}",
     ".vb-text-editor{position:fixed;z-index:2;min-width:180px;height:34px;padding:0 9px;border:2px solid #8b5cf6;border-radius:8px;background:#111113;color:#fff;font:600 13px system-ui;box-shadow:0 8px 28px rgba(0,0,0,.4);pointer-events:auto}",
     ".vb-text-editor[hidden]{display:none}",
-    "@media(max-width:420px){.vb-toolbar{top:8px;right:8px;width:128px;max-height:calc(100vh - 16px)}.vb-panel{width:min(270px,calc(100vw - 16px))}.vb-css-field{grid-template-columns:72px 1fr 58px}}",
-    "@media(hover:none) and (pointer:coarse){.vb-toolbar{--vb-corner:16px;--vb-header-size:64px;top:8px;right:8px;width:188px;max-height:calc(100vh - 16px)}.vb-toolbar-head{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:0;padding:0}.vb-tool,.vb-action{min-height:64px;border-radius:11px}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
+    "@media(max-width:420px){.vb-toolbar{top:8px;right:8px;width:146px;max-height:calc(100vh - 16px)}.vb-panel{width:min(270px,calc(100vw - 16px))}.vb-css-field{grid-template-columns:72px 1fr 58px}}",
+    "@media(hover:none) and (pointer:coarse){.vb-toolbar{--vb-corner:16px;--vb-header-size:56px;top:8px;right:8px;width:170px;max-height:calc(100vh - 16px)}.vb-toolbar-head{grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0}.vb-grip{height:54px}.vb-logo{width:38px;height:38px}.vb-tool-grid,.vb-action-grid{gap:0;padding:0}.vb-tool,.vb-action{min-height:56px;border-radius:0}.vb-icon{width:24px;height:24px;flex-basis:24px}.vb-control-label{font-size:11px}.vb-color-control{min-height:54px;font-size:11px}.vb-color{width:38px;height:38px}.vb-panel{width:min(360px,calc(100vw - 16px))}.vb-panel-head{min-height:58px}.vb-panel-close{width:46px;height:46px}.vb-panel-title{font-size:14px}.vb-panel-copy,.vb-panel-status{font-size:13px}.vb-css-field{grid-template-columns:96px 1fr 72px;font-size:12px}.vb-css-field input[type='number'],.vb-css-field select{height:46px;font-size:15px}.vb-css-actions button{min-height:50px;font-size:12px}.vb-proposal-action{min-height:46px;font-size:12px}.vb-proposal-resize{width:46px;height:46px}.vb-toast{padding:12px 14px;border-radius:12px;font-size:14px}.vb-text-editor{min-width:230px;height:48px;font-size:16px}}",
+    ".vb-toolbar .vb-grip{background:transparent}.vb-toolbar .vb-grip:hover{background:#392a49}.vb-dropdown-caret{position:absolute;right:7px;top:7px;width:0;height:0;border-left:3px solid transparent;border-right:3px solid transparent;border-top:4px solid currentColor;opacity:.7}.vb-stylus-setting{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:48px;padding:12px 16px;border:0;border-radius:0;background:transparent;color:inherit;font:500 13px system-ui;cursor:pointer}.vb-stylus-setting:hover,.vb-stylus-setting:focus-visible{outline:none;background:#392a49}.vb-stylus-setting:active{background:#49355d}.vb-setting-switch{width:32px;height:20px;padding:2px;border-radius:12px;background:#65586e}.vb-setting-switch::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:white;transition:transform .14s}.vb-stylus-setting[aria-pressed='true'] .vb-setting-switch{background:#7133c6}.vb-stylus-setting[aria-pressed='true'] .vb-setting-switch::before{transform:translateX(12px)}.vb-walkthrough-controls>[data-action='css']{border-bottom-left-radius:calc(var(--vb-corner) - 1px)}",
+    ".vb-grip[data-unread='true']::after{right:calc(50% + 9px)}.vb-panel input:focus-visible,.vb-panel select:focus-visible{outline:none;border-color:#b89ed5;background-color:#30213f}.vb-css-actions button:active:not(:disabled){transform:translateY(1px)}@media(prefers-reduced-motion:reduce){.vb-css-actions button:active:not(:disabled){transform:none}}",
+    ".vb-eraser-slot[data-holding='true']>.vb-logo{opacity:0}.vb-eraser-slot>.vb-logo{transition:opacity .1s}.vb-css-field select{grid-column:2/-1}@media(pointer:coarse){.vb-css-field input[type='number'],.vb-css-field select{height:44px}}",
+    ".vb-toolbar .vb-grip:focus-visible{outline:none;background:#a88ac8}.vb-toolbar .vb-grip[data-dragging='true']{cursor:grabbing}.vb-walkthrough-controls>.vb-action:only-child{grid-column:1/-1;border-radius:0 0 calc(var(--vb-corner) - 1px) calc(var(--vb-corner) - 1px)!important}",
+    ".vb-panel{scrollbar-width:thin;scrollbar-color:#796b88 transparent}.vb-panel::-webkit-scrollbar{width:6px;height:6px}.vb-panel::-webkit-scrollbar-thumb{background:#796b88;border-radius:8px}.vb-panel::-webkit-scrollbar-button{display:none;width:0;height:0}.vb-panel-body{gap:0;padding:0}.vb-panel-body>.vb-panel-copy,.vb-panel-body>.vb-panel-status,.vb-panel-body>.vb-panel-note,.vb-panel-body>.vb-shortcut,.vb-panel-body>label,.vb-panel-body>.vb-palette{padding:12px 16px}.vb-panel-title{font-size:14px}.vb-panel-note{font:400 12px/1.4 system-ui}.vb-panel-status:empty{display:none}.vb-css-field{grid-template-columns:64px minmax(0,1fr) 64px;font:500 13px/1.3 system-ui}.vb-css-field input[type='number'],.vb-css-field select{height:40px;font-size:13px;border-color:#65586e;background:#17111f}.vb-css-actions{gap:0;grid-template-columns:repeat(3,minmax(0,1fr));padding:0!important;border-top:1px solid #47394f}.vb-css-actions button{min-height:48px;padding:12px 8px;border:0;border-radius:0;background:transparent;font:600 12px/1.3 system-ui}.vb-css-actions button:hover{background:#392a49}.vb-css-actions button:active{background:#49355d}.vb-css-actions button:focus-visible{outline:none;background:#a88ac8;color:#17111f}.vb-css-actions [data-css-action='submit']{background:#7133c6}.vb-panel-body.vb-css-actions{padding:0}.vb-palette{gap:0;grid-template-columns:repeat(4,minmax(0,1fr));padding:0!important}.vb-palette button{min-height:48px;border:0;border-radius:0}.vb-color-hex{margin-top:8px}.vb-shortcut{display:flex;align-items:center;gap:10px;font:400 13px/1.4 system-ui;cursor:pointer}.vb-shortcut:hover{background:#392a49}.vb-shortcut input{accent-color:#a78bfa;width:18px;height:18px;margin:0}.vb-panel[data-view='suggest'] [data-info-only],.vb-panel[data-view='suggest'] .vb-shortcut{display:none}.vb-feedback-panel .vb-panel-status{font-weight:400}.vb-feedback-panel [data-completion-prompt]{padding:0}.vb-feedback-panel [data-completion-message]{padding:12px 16px}.vb-feedback-panel [data-completion-prompt] .vb-css-actions{grid-template-columns:repeat(2,minmax(0,1fr))}",
+    "@media(pointer:coarse){.vb-css-field input[type=number],.vb-css-field select{height:44px}}",
+    ".vb-tool,.vb-action,.vb-panel-close,.vb-css-actions button{transition:background-color 140ms ease,color 140ms ease;box-shadow:none}",
+    ".vb-toolbar .vb-icon,.vb-color-swatch,.vb-panel-close .vb-icon{transition:transform 90ms ease}",
+    ".vb-tool-icon{position:relative;display:block;width:24px;height:24px;flex:0 0 24px;transition:transform 90ms ease}.vb-tool-color{position:absolute;right:-2px;bottom:-1px;width:7px;height:7px;border:1px solid #21162e;border-radius:50%;box-shadow:0 0 0 1px #ffffff55;pointer-events:none}.vb-toolbar button:active>.vb-tool-icon{transform:translateY(2px)}@media(prefers-reduced-motion:reduce){.vb-tool-icon{transition:none}.vb-toolbar button:active>.vb-tool-icon{transform:none}}",
+    ".vb-toolbar button:not(:disabled):active>.vb-icon,.vb-toolbar button:not(:disabled):active>.vb-color-swatch,.vb-panel-close:active>.vb-icon{transform:translateY(2px)}",
+    ".vb-panel-close:hover{background:#392a49;color:#fff}.vb-panel-close .vb-icon{width:24px;height:24px}",
+    ".vb-panel button:focus-visible,.vb-panel input:focus-visible{outline:none;background:#a88ac8;color:#17111f}",
+    ".vb-color-panel .vb-panel-head{gap:0;padding:0}.vb-color-bucket{display:flex;align-items:center;justify-content:center;width:48px;flex:0 0 48px}.vb-color-bucket .vb-icon{width:24px;height:24px;filter:drop-shadow(0 0 1px #ffffff80)}.vb-color-panel .vb-color-hex{flex:1;min-width:0;width:0;min-height:48px;margin:0;padding:12px 4px;border:0;border-radius:0;background:transparent;font:600 14px/1.4 system-ui;color:#f7f4ff}.vb-color-panel .vb-color-hex:focus-visible{background:#30213f;color:#f7f4ff}.vb-color-panel .vb-palette{grid-template-columns:repeat(6,minmax(0,1fr))}.vb-color-panel .vb-palette button{position:relative;display:flex;align-items:center;justify-content:center;padding:12px;transition:filter 140ms ease}.vb-color-panel .vb-palette button::after{content:'';position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 140ms ease}.vb-color-panel .vb-palette button:hover::after{opacity:.16}.vb-color-panel .vb-palette button:focus-visible::after{opacity:.26}.vb-color-panel .vb-palette .vb-icon{position:relative;z-index:1;width:24px;height:24px;opacity:0;transform:scale(.85);transition:opacity 140ms ease,transform 140ms ease}.vb-color-panel .vb-palette button:hover .vb-icon,.vb-color-panel .vb-palette button:focus-visible .vb-icon{opacity:.45;transform:scale(1)}.vb-color-panel .vb-palette button[aria-pressed='true'] .vb-icon{opacity:1;transform:scale(1)}.vb-color-panel .vb-palette button:active .vb-icon{transform:translateY(2px)}@media(prefers-reduced-motion:reduce){.vb-color-panel .vb-palette button,.vb-color-panel .vb-palette button::after,.vb-color-panel .vb-palette .vb-icon{transition:none}.vb-color-panel .vb-palette button:active .vb-icon{transform:none}}",
+    ".vb-thickness{display:flex;align-items:center;min-height:56px;padding:4px 16px}.vb-thickness .vb-thickness-input{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:44px;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;cursor:pointer}.vb-thickness .vb-thickness-input:focus-visible{outline:none;background:transparent;border:0}.vb-thickness-input::-webkit-slider-runnable-track{height:var(--stroke-size,3px);border:0;border-radius:99px;background:var(--stroke-color,#a78bfa)}.vb-thickness-input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:var(--knob-size,14px);height:var(--knob-size,14px);margin-top:calc((var(--stroke-size,3px) - var(--knob-size,14px))/2);border:0;border-radius:50%;background:var(--stroke-color,#a78bfa);box-shadow:none;transition:filter .14s}.vb-thickness-input::-moz-range-track{height:var(--stroke-size,3px);border:0;border-radius:99px;background:var(--stroke-color,#a78bfa)}.vb-thickness-input::-moz-range-thumb{width:var(--knob-size,14px);height:var(--knob-size,14px);border:0;border-radius:50%;background:var(--stroke-color,#a78bfa);box-shadow:none}.vb-thickness-input:hover::-webkit-slider-thumb,.vb-thickness-input:focus-visible::-webkit-slider-thumb{filter:brightness(1.2)}.vb-thickness-input:active::-webkit-slider-thumb{filter:brightness(.9)}.vb-thickness-input:focus-visible::-webkit-slider-runnable-track{filter:brightness(1.2)}.vb-thickness-input:focus-visible::-moz-range-track{filter:brightness(1.2)}@media(prefers-reduced-motion:reduce){.vb-thickness-input::-webkit-slider-thumb{transition:none}}",
+    ".vb-shape-picker{display:grid;grid-template-columns:repeat(3,1fr);width:146px;overflow:hidden;padding:0;gap:0}.vb-shape-picker[hidden]{display:none}.vb-shape-picker>.vb-action{padding:12px;transition:background-color .14s}.vb-shape-picker>.vb-action:first-child{border-radius:13px 0 0 13px}.vb-shape-picker>.vb-action:last-child{border-radius:0 13px 13px 0}.vb-shape-picker .vb-icon{width:24px;height:24px;flex-basis:24px;transition:transform .14s}.vb-shape-picker>.vb-action:active .vb-icon{transform:translateY(2px)}@media(hover:none) and (pointer:coarse){.vb-shape-picker{width:170px}}@media(prefers-reduced-motion:reduce){.vb-shape-picker>.vb-action,.vb-shape-picker .vb-icon{transition:none}.vb-shape-picker>.vb-action:active .vb-icon{transform:none}}",
+    ".vb-panel [hidden]{display:none!important}.vb-toolbar>.vb-panel-note:not(:empty){padding:10px 12px;color:#d9c6f4}",
+    ".vb-toolbar,.vb-panel{scrollbar-width:auto;scrollbar-color:auto}.vb-toolbar::-webkit-scrollbar,.vb-panel::-webkit-scrollbar{width:6px;height:6px}.vb-toolbar::-webkit-scrollbar-thumb,.vb-panel::-webkit-scrollbar-thumb{background:#82728e;border-radius:6px}.vb-toolbar::-webkit-scrollbar-track,.vb-panel::-webkit-scrollbar-track{margin-block:12px}.vb-toolbar::-webkit-scrollbar-button,.vb-panel::-webkit-scrollbar-button{display:none;width:0;height:0}",
+    "@media(prefers-reduced-motion:reduce){.vb-tool,.vb-action,.vb-panel-close,.vb-css-actions button,.vb-toolbar .vb-icon,.vb-color-swatch{transition:none}.vb-toolbar button:not(:disabled):active>.vb-icon,.vb-toolbar button:not(:disabled):active>.vb-color-swatch,.vb-panel-close:active>.vb-icon{transform:none}}",
   ].join("");
   shadow.append(style);
 
@@ -632,6 +677,58 @@
   canvas.setAttribute("aria-hidden", "true");
   shadow.append(canvas);
   let context = canvas.getContext("2d");
+
+  const selectionHover = document.createElement("canvas");
+  selectionHover.className = "vb-select-hover";
+  selectionHover.hidden = true;
+  selectionHover.setAttribute("aria-hidden", "true");
+  shadow.append(selectionHover);
+  const resizeHandles = document.createElement("div");
+  resizeHandles.className = "vb-resize-handles";
+  resizeHandles.hidden = true;
+  resizeHandles.setAttribute("role", "group");
+  resizeHandles.setAttribute("aria-label", "Resize selected annotation");
+  for (const [handle, label] of Object.entries({ nw: "top left", ne: "top right", sw: "bottom left", se: "bottom right", start: "start point", end: "end point" })) {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "vb-resize-handle"; button.dataset.resizeHandle = handle;
+    button.setAttribute("aria-label", `Resize ${label}. Drag or use arrow keys; Shift for larger steps.`);
+    button.title = `Resize ${label}`;
+    resizeHandles.append(button);
+  }
+  shadow.append(resizeHandles);
+  let selectionHoverFrame = null;
+
+  function clearSelectionHover() {
+    if (selectionHoverFrame !== null) cancelAnimationFrame(selectionHoverFrame);
+    selectionHoverFrame = null;
+    selectionHover.hidden = true;
+    delete selectionHover.dataset.annotationId;
+  }
+
+  function previewSelection(event) {
+    clearSelectionHover();
+    if (!state.enabled || (state.tool !== "select" && !shiftSelectionActive) || event.pointerType !== "mouse"
+      || event.buttons || drawingPointerId !== null || eventFromOverlayChrome(event)) return;
+    const { clientX, clientY } = event;
+    selectionHoverFrame = requestAnimationFrame(() => {
+      selectionHoverFrame = null;
+      // Match click selection exactly: the topmost owner annotation wins.
+      const annotation = [...state.annotations].reverse().find(item => annotationHitByEraser(item, normalizedPoint({ clientX, clientY }), 12));
+      if (!annotation) return;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      selectionHover.width = Math.round(innerWidth * ratio);
+      selectionHover.height = Math.round(innerHeight * ratio);
+      const visibleContext = context;
+      context = selectionHover.getContext("2d");
+      try {
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        context.shadowColor = "#fff"; context.shadowBlur = 2;
+        drawAnnotation({ ...annotation, color: "#ffffff", opacity: 1, width: Number(annotation.width || 3) + 1 });
+      } finally { context = visibleContext; }
+      selectionHover.dataset.annotationId = annotation.id;
+      selectionHover.hidden = false;
+    });
+  }
 
   const penCursor = document.createElement("div");
   penCursor.className = "vb-pen-cursor";
@@ -652,55 +749,172 @@
   const logoUrl = chrome.runtime.getURL("vibink-mark.svg");
   toolbar.innerHTML = [
     "<div class='vb-toolbar-head'>",
-    `<div class='vb-grip' title='Drag toolbar' aria-label='Drag toolbar' aria-describedby='${inputModeId}'><img class='vb-logo' src='${logoUrl}' alt='' draggable='false'><span class='vb-dot' data-connected='false' role='img' aria-label='Vibink bridge disconnected'></span><span class='vb-input-mode' id='${inputModeId}'>READY</span></div>`,
-    labeledControl({ className: "vb-action", attributes: `data-action='info' title='Show assistant feedback' aria-label='Show assistant feedback' aria-controls='${feedbackPanelId}' aria-expanded='false' aria-pressed='false' data-unread='false'`, icon: "info" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='close' title='Hide toolbar — still connected' aria-label='Hide toolbar — still connected'", icon: "close" }),
+    `<button type='button' class='vb-action vb-grip' data-action='info' title='Vibink · drag to move' aria-label='Vibink; drag to move toolbar' aria-controls='${feedbackPanelId}' aria-expanded='false' aria-pressed='false' data-unread='false' aria-describedby='${inputModeId}'><img class='vb-logo' src='${logoUrl}' alt='' draggable='false'><span class='vb-dot' data-connected='false' role='img' aria-label='Vibink bridge disconnected'></span><span class='vb-input-mode' id='${inputModeId}'>READY</span></button>`,
+    labeledControl({ className: "vb-action", attributes: "data-action='close' title='Hide toolbar and stop sharing' aria-label='Hide toolbar and stop sharing'", icon: "close" }),
     "</div>",
     "<div class='vb-tool-grid'>",
-    Object.entries(TOOL_META).filter(([tool]) => !["ellipse"].includes(tool)).map(([tool, meta]) => labeledControl({
+    Object.entries(TOOL_META).filter(([tool]) => !["ellipse", "eraser"].includes(tool)).map(([tool, meta]) => labeledControl({
       className: "vb-tool",
       attributes: `data-tool='${tool}' title='${meta.label}${meta.shortcut ? ` (${meta.shortcut})` : ""}' aria-label='${meta.label}' aria-pressed='false'`,
       icon: meta.icon,
       label: meta.shortLabel,
     })).join(""),
+    `<button type='button' class='vb-action' data-action='color' aria-label='Choose my annotation color' aria-controls='${colorPanelId}' aria-expanded='false' title='Choose my annotation color'><span class='vb-color-swatch' aria-hidden='true'></span><span class='vb-control-label'>Color</span></button>`,
+    labeledControl({ className: "vb-tool", attributes: "data-tool='eraser' title='Eraser (E): hold or click again when selected to clear all annotations' aria-label='Eraser: hold or click again when selected to clear all annotations' aria-pressed='false'", icon: "eraser", label: "Eraser" }),
     "</div>",
-    "<div class='vb-action-grid'>",
+    "<div class='vb-action-grid vb-walkthrough-controls'>",
     labeledControl({ className: "vb-action", attributes: "data-action='undo' title='Undo my last annotation (Ctrl+Z)' aria-label='Undo my last annotation'", icon: "undo", label: "Undo" }),
     labeledControl({ className: "vb-action", attributes: "data-action='redo' title='Redo my last annotation (Ctrl+Shift+Z)' aria-label='Redo my last annotation'", icon: "redo", label: "Redo" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='stylus' title='Toggle separate pen tool' aria-label='Toggle separate pen tool' aria-pressed='false'", icon: "stylus", label: "Stylus" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='clear' title='Clear my annotations only' aria-label='Clear my annotations only'", icon: "clear", label: "Clear" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='diagnostics' title='Share sanitized page errors for this session' aria-label='Share diagnostics for this session' aria-pressed='false'", icon: "diagnostics", label: "Errors" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='capture' title='Capture this frame for Codex' aria-label='Capture this frame for Codex'", icon: "capture", label: "Capture" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='suggest' title='Open visual proposal flow' aria-label='Open visual proposal flow'", icon: "suggest", label: "Suggest" }),
+    labeledControl({ className: "vb-action", attributes: "data-action='diagnostics' title='Hold to share sanitized page errors for this session; release early to cancel' aria-label='Hold to share sanitized page errors for this session' aria-pressed='false'", icon: "diagnostics", label: "Errors" }),
+    labeledControl({ className: "vb-action", attributes: "data-action='suggest' title='Hold to ask your agent for suggestions' aria-label='Hold to ask your agent for suggestions'", icon: "suggest", label: "Suggest" }),
     labeledControl({ className: "vb-action", attributes: "data-action='css' title='Open CSS draft editor for selected component' aria-label='Open CSS draft editor for selected component'", icon: "css", label: "CSS" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='delete-ruler' title='Delete selected ruler (Delete or Backspace)' aria-label='Delete selected ruler' disabled", icon: "clear", label: "Delete" }),
-    `<button type='button' class='vb-action' data-action='color' aria-label='Choose my annotation color' aria-controls='${colorPanelId}' aria-expanded='false' title='Choose my annotation color'><span class='vb-color-swatch' aria-hidden='true'></span><span class='vb-control-label'>Color</span></button>`,
     "</div>",
   ].join("");
   shadow.append(toolbar);
+  for (const tool of Object.keys(COLOR_DEFAULTS)) {
+    const button=toolbar.querySelector(`[data-tool='${tool}']`),icon=button?.querySelector(".vb-icon");
+    if(!icon)continue;
+    const slot=document.createElement("span");slot.className="vb-tool-icon";
+    icon.replaceWith(slot);slot.append(icon);
+    const dot=document.createElement("span");dot.className="vb-tool-color";dot.setAttribute("aria-hidden","true");slot.append(dot);
+  }
+
+  const areaActions = document.createElement("div");
+  areaActions.className = "vb-area-actions"; areaActions.hidden = true;
+  areaActions.setAttribute("role", "toolbar"); areaActions.setAttribute("aria-label", "Selected area actions");
+  areaActions.innerHTML = [
+    ["close", "close", "Close", "Clear area selection"],
+    ["record", "recordArea", "Record", "Record selected area as a looping GIF"],
+    ["snapshot", "snapshot", "Snapshot", "Save selected area as PNG"],
+    ["copy", "copyImage", "Copy", "Copy selected area image"],
+  ].map(([action, icon, label, title]) => labeledControl({ className: "vb-action", attributes: `data-area-action='${action}' title='${title}' aria-label='${title}'`, icon, label })).join("");
+  shadow.append(areaActions);
+  let areaCaptureBusy = false;
+
+  function positionAreaActions() {
+    const rect = state.areaSelection?.rect;
+    areaActions.hidden = !state.enabled || !rect || Boolean(state.draft?.type === "selection" && state.draft.dragging);
+    if (areaActions.hidden) return;
+    const w = areaActions.offsetWidth, h = areaActions.offsetHeight, gap = 8;
+    const left = rect.x * innerWidth, top = rect.y * innerHeight;
+    const right = left + rect.width * innerWidth, bottom = top + rect.height * innerHeight;
+    const fitX = x => Math.max(gap, Math.min(innerWidth - w - gap, x));
+    const fitY = y => Math.max(gap, Math.min(innerHeight - h - gap, y));
+    const toolbarBox = toolbar.getBoundingClientRect();
+    const candidates = [];
+    for (const y of [bottom + gap, top - h - gap, bottom - h - gap]) {
+      for (const x of [(left + right - w) / 2, left, right - w]) candidates.push({ x: fitX(x), y: fitY(y) });
+    }
+    candidates.push({ x:fitX(left - w - gap), y:fitY(bottom - h) }, { x:fitX(right + gap), y:fitY(bottom - h) });
+    const overlap = (p, r) => Math.max(0, Math.min(p.x + w, r.right) - Math.max(p.x, r.left)) * Math.max(0, Math.min(p.y + h, r.bottom) - Math.max(p.y, r.top));
+    candidates.sort((a,b) => (overlap(a,toolbarBox)*10 + overlap(a,{left,top,right,bottom})) - (overlap(b,toolbarBox)*10 + overlap(b,{left,top,right,bottom})));
+    areaActions.style.left = `${candidates[0].x}px`; areaActions.style.top = `${candidates[0].y}px`;
+  }
+
+  async function captureAreaPng() {
+    const rect = { ...state.areaSelection.rect };
+    const epoch = state.activationEpoch, revision = state.contextRevision, sequence = state.sequence;
+    const viewport = viewportFingerprint();
+    const matches = () => state.enabled && state.activationEpoch === epoch && state.contextRevision === revision
+      && state.sequence === sequence && viewportFingerprint() === viewport && JSON.stringify(state.areaSelection?.rect) === JSON.stringify(rect);
+    host.setAttribute("data-vibink-snapshot", "");
+    let result;
+    try {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      result = await send({ type:"VIBINK_CAPTURE", pageInstanceId:state.pageInstanceId, activationEpoch:epoch });
+    } finally { host.removeAttribute("data-vibink-snapshot"); }
+    if (!result.ok) throw new Error(result.error || "Snapshot failed.");
+    if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
+    const image = new Image(); image.src = result.dataUrl; await image.decode();
+    const output = document.createElement("canvas");
+    const x = Math.max(0, Math.floor(rect.x * image.naturalWidth)), y = Math.max(0, Math.floor(rect.y * image.naturalHeight));
+    output.width = Math.max(1, Math.min(image.naturalWidth - x, Math.round(rect.width * image.naturalWidth)));
+    output.height = Math.max(1, Math.min(image.naturalHeight - y, Math.round(rect.height * image.naturalHeight)));
+    output.getContext("2d").drawImage(image,x,y,output.width,output.height,0,0,output.width,output.height);
+    const blob = await new Promise(resolve => output.toBlob(resolve,"image/png"));
+    if (!blob || !matches()) throw new Error("Selection changed. Take the snapshot again.");
+    return blob;
+  }
+
+  areaActions.addEventListener("click", async event => {
+    const button = event.target.closest("[data-area-action]");
+    if (!event.isTrusted || !button || !state.enabled || !state.areaSelection) return;
+    const action = button.dataset.areaAction;
+    if (action === "close") {
+      walkthrough?.invalidate(); state.areaSelection = null; state.sequence++; render();
+      toolbar.querySelector("[data-tool='select']").focus(); void publishState(true); return;
+    }
+    if (action === "record") { void walkthrough?.toggleRecording(); return; }
+    if (areaCaptureBusy || walkthrough?.summary()?.recording) return;
+    if (action === "copy" && (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")) {
+      showToast("Image copy is unavailable on this page. Use Snapshot to save a PNG."); return;
+    }
+    areaCaptureBusy = true;
+    areaActions.querySelectorAll("button").forEach(control => { control.disabled = true; });
+    let imagePromise;
+    try {
+      imagePromise = captureAreaPng();
+      if (action === "copy") {
+        // Start the clipboard operation within the trusted click, before capture awaits.
+        imagePromise.catch(() => {});
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise })]);
+        showToast("Selected area copied.");
+      } else {
+        const blob = await imagePromise, url = URL.createObjectURL(blob);
+        const link = document.createElement("a"); link.href = url; link.download = "vibink-selection.png";
+        shadow.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        showToast("Selected area saved as PNG.");
+      }
+    } catch (error) {
+      showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Snapshot to save a PNG." : error.message || "Snapshot failed.");
+    } finally { await imagePromise?.catch(() => {}); areaCaptureBusy = false; areaActions.querySelectorAll("button").forEach(control => { control.disabled = false; }); }
+  });
 
   const colorPanel = document.createElement("section");
   colorPanel.id = colorPanelId;
-  colorPanel.className = "vb-panel";
+  colorPanel.className = "vb-panel vb-color-panel";
   colorPanel.hidden = true;
   colorPanel.setAttribute("aria-label", "Annotation colors");
-  const annotationColors = ["#a78bfa", "#38bdf8", "#34d399", "#facc15", "#fb923c", "#fb7185", "#ffffff", "#111113"];
-  colorPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Annotation color</span><button type='button' class='vb-panel-close' data-panel-close='color' aria-label='Close annotation colors'>${iconSvg("close")}</button></div><div class='vb-panel-body'><div class='vb-palette'>${annotationColors.map((color) => `<button type='button' data-annotation-color='${color}' aria-label='Use ${color}' style='background:${color}'></button>`).join("")}</div><label class='vb-panel-copy'>Custom hex color<input class='vb-color-hex' aria-label='Custom hex color' type='text' maxlength='7' value='#a78bfa' spellcheck='false' pattern='#[0-9a-fA-F]{6}'></label><p class='vb-panel-note'>Choose a swatch or enter #RRGGBB. Click Color again or press Escape to close.</p></div>`;
+  const annotationColors = [
+    "#ddd6fe", "#bae6fd", "#bbf7d0", "#fef08a", "#fed7aa", "#fecaca",
+    "#a78bfa", "#38bdf8", "#34d399", "#facc15", "#fb923c", "#ef4444",
+    "#7c3aed", "#2563eb", "#059669", "#ca8a04", "#ea580c", "#b91c1c",
+    "#ec4899", "#06b6d4", "#9ca3af", "#4b5563", "#ffffff", "#111113",
+  ];
+  const swatchInk = color => {
+    const [r,g,b]=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16));
+    return r*.299+g*.587+b*.114>150 ? "#17111f" : "#ffffff";
+  };
+  colorPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-color-bucket' aria-hidden='true'>${iconSvg("bucket")}</span><input class='vb-color-hex' aria-label='Custom hex color' type='text' maxlength='7' value='#a78bfa' spellcheck='false' autocomplete='off' pattern='#[0-9a-fA-F]{6}'><button type='button' class='vb-panel-close' data-panel-close='color' aria-label='Close annotation colors'>${iconSvg("close")}</button></div><div class='vb-panel-body'><div class='vb-palette'>${annotationColors.map((color) => `<button type='button' data-annotation-color='${color}' aria-label='Use ${color}' aria-pressed='false' title='${color}' style='background:${color};color:${swatchInk(color)}'>${iconSvg("bucket")}</button>`).join("")}</div></div>`;
   shadow.append(colorPanel);
+  const thicknessControl = document.createElement("label");
+  thicknessControl.className = "vb-thickness";
+  thicknessControl.innerHTML = "<input class='vb-thickness-input' type='range' min='1' max='32' step='1' aria-label='Stroke thickness'>";
+  colorPanel.append(thicknessControl);
+  const thicknessInput = thicknessControl.querySelector("input");
   const shapePanel = document.createElement("section");
   shapePanel.id = shapePanelId;
-  shapePanel.className = "vb-panel";
+  shapePanel.className = "vb-panel vb-shape-picker";
   shapePanel.hidden = true;
   shapePanel.setAttribute("aria-label", "Shape options");
-  shapePanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Shape</span><button type='button' class='vb-panel-close' data-panel-close='shape' aria-label='Close shape options'>${iconSvg("close")}</button></div><div class='vb-panel-body vb-css-actions'><button type='button' data-shape='rectangle'>Rectangle</button><button type='button' data-shape='rounded'>Rounded rectangle</button><button type='button' data-shape='circle'>Circle</button></div>`;
+  shapePanel.innerHTML = [["rectangle", "Rectangle", "squareRectangle"], ["rounded", "Rounded rectangle", "roundedRectangle"], ["circle", "Circle", "circle"]].map(([value, label, icon]) => `<button type='button' class='vb-action' data-shape='${value}' title='${label}' aria-label='${label}' aria-pressed='${value === shapeVariant}'>${iconSvg(icon)}</button>`).join("");
   shadow.append(shapePanel);
+  const selectButton = toolbar.querySelector("[data-tool='select']");
+  const selectPanel = document.createElement("section");
+  selectPanel.className = "vb-panel vb-select-options"; selectPanel.id = `vibink-select-${randomUuid()}`; selectPanel.hidden = true;
+  selectPanel.setAttribute("aria-label", "Selection options");
+  selectPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Select</span><button type='button' class='vb-panel-close' data-panel-close='select' aria-label='Close selection options'>${iconSvg("close")}</button></div><button type='button' class='vb-stylus-setting' data-action='stylus' aria-label='Separate pen tool' aria-pressed='false'><span>Separate pen tool</span><span class='vb-setting-switch' aria-hidden='true'></span></button>`;
+  shadow.append(selectPanel);
+  selectButton.setAttribute("aria-controls",selectPanel.id); selectButton.setAttribute("aria-expanded","false");
+  selectButton.title = "Select (V) · click again or hold for pen options";
+  selectButton.insertAdjacentHTML("beforeend","<span class='vb-dropdown-caret' aria-hidden='true'></span>");
   const shapeButton = toolbar.querySelector("[data-tool='rectangle']");
   shapeButton.setAttribute("aria-controls", shapePanelId);
   shapeButton.setAttribute("aria-expanded", "false");
   const rulerLabels = document.createElement("div");
   rulerLabels.className = "vb-ruler-labels";
   shadow.append(rulerLabels);
-  let selectedRulerId = null;
+  const selectedAnnotationIds = new Set();
 
   const feedbackPanel = document.createElement("section");
   feedbackPanel.id = feedbackPanelId;
@@ -709,19 +923,19 @@
   feedbackPanel.setAttribute("role", "region");
   feedbackPanel.setAttribute("aria-label", "Assistant feedback and visual proposal status");
   feedbackPanel.innerHTML = [
-    "<div class='vb-panel-head'><span class='vb-panel-title'>Assistant feedback</span>",
+    "<div class='vb-panel-head'><span class='vb-panel-title'>Vibink</span>",
     `<button class='vb-panel-close' type='button' data-panel-close='feedback' title='Dismiss feedback panel' aria-label='Dismiss feedback panel'>${iconSvg("close")}</button></div>`,
     "<div class='vb-panel-body'>",
-    `<div class='vb-panel-status' role='status' aria-live='polite'>${DEFAULT_STATUS}</div>`,
-    "<p class='vb-panel-copy' data-feedback-message>No assistant suggestion yet.</p>",
-    "<p class='vb-panel-copy' data-proposal-status>No active visual proposal.</p>",
+    `<div class='vb-panel-status' data-info-only role='status' aria-live='polite'>${DEFAULT_STATUS}</div>`,
+    "<p class='vb-panel-copy' data-feedback-message hidden></p>",
+    "<p class='vb-panel-copy' data-proposal-status hidden></p>",
     "<div class='vb-panel-status' data-completion-prompt hidden>",
     "<p class='vb-panel-copy' data-completion-message>Is this good enough?</p>",
     "<div class='vb-css-actions'>",
     `<button type='button' data-completion-response='needs_tweaks'>${iconSvg("reject")} Needs tweaks</button>`,
     `<button type='button' data-completion-response='approved'>${iconSvg("approve")} Looks good</button>`,
     "</div></div>",
-    "<p class='vb-panel-note'>Visual feedback is temporary. Approval confirms the visual direction only; it does not authorize a source edit.</p>",
+    "<p class='vb-panel-note' data-review-scope hidden>Visual approval does not authorize source edits.</p>",
     "</div>",
   ].join("");
   shadow.append(feedbackPanel);
@@ -750,16 +964,16 @@
   cssPanel.setAttribute("role", "dialog");
   cssPanel.setAttribute("aria-label", "CSS draft editor");
   cssPanel.innerHTML = [
-    "<div class='vb-panel-head' data-css-drag><span class='vb-css-badge'>CSS DRAFT</span><span class='vb-panel-title'>Selected component</span>",
+    "<div class='vb-panel-head' data-css-drag><span class='vb-panel-title'>CSS preview</span>",
     `<button class='vb-panel-close' type='button' data-panel-close='css' title='Cancel CSS draft' aria-label='Cancel CSS draft'>${iconSvg("close")}</button></div>`,
     "<div class='vb-panel-body'>",
-    "<p class='vb-panel-note'>Temporary preview only. Safe pixel values are restored on Cancel, navigation, selection change, or completion.</p>",
+    "<p class='vb-panel-note'>Preview on this page. Send to your agent to change the code.</p>",
     ...Object.entries(CSS_DRAFT_FIELDS).map(([name, meta]) => (
       `<label class='vb-css-field'><span>${meta.label}</span><input type='range' data-css-range='${name}' min='${meta.min}' max='${meta.max}' step='${meta.step}'><input type='number' data-css-number='${name}' min='${meta.min}' max='${meta.max}' step='${meta.step}' aria-label='${meta.label} pixels'></label>`
     )),
-    `<label class='vb-css-field'><span>Color</span><span></span><select data-css-color aria-label='Border color'>${ASSISTANT_COLORS.map((color) => `<option value='${color}'>${color}</option>`).join("")}</select></label>`,
-    "<div class='vb-panel-status' data-css-status>Choose values to preview on the selected component.</div>",
-    "<div class='vb-css-actions'><button type='button' data-css-action='reset'>Reset</button><button type='button' data-css-action='cancel'>Cancel</button><button type='button' data-css-action='submit'>Send proposal</button></div>",
+    `<label class='vb-css-field'><span>Color</span><select data-css-color aria-label='Border color'>${ASSISTANT_COLORS.map((color) => `<option value='${color}'>${color}</option>`).join("")}</select></label>`,
+    "<div class='vb-panel-status' data-css-status role='status' aria-live='polite'></div>",
+    "<div class='vb-css-actions'><button type='button' data-css-action='reset'>Reset</button><button type='button' data-css-action='cancel'>Cancel</button><button type='button' data-css-action='submit'>Send to agent</button></div>",
     "</div>",
   ].join("");
   shadow.append(cssPanel);
@@ -789,7 +1003,6 @@
   const cssButton = toolbar.querySelector("[data-action='css']");
   const colorInput = colorPanel.querySelector(".vb-color-hex");
   const colorButton = toolbar.querySelector("[data-action='color']");
-  const deleteRulerButton = toolbar.querySelector("[data-action='delete-ruler']");
   const diagnosticsButton = toolbar.querySelector("[data-action='diagnostics']");
   let toastTimer = null;
   let publishTimer = null;
@@ -801,7 +1014,6 @@
   let bridgeFailures = 0;
   const reviewControls = globalThis.__VIBINK_REVIEW__.createReviewControls({
     root: feedbackPanel,
-    onStartRequest: startVisualRequest,
     onViewChange: setReviewView,
     onIntent: submitReviewIntent,
   });
@@ -810,6 +1022,7 @@
   let lastPublishedDrawing = false;
   let textAnchor = null;
   let drawingPointerId = null;
+  let shiftSelectionActive = false;
   let lastPointerType = "mouse";
   let stylusTool = "pen";
   let stylusEnabled = false;
@@ -854,38 +1067,49 @@
       : Math.min(window.innerWidth - width - 8, toolbarRect.right + 8);
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, Math.min(window.innerHeight - (panel.offsetHeight || 200) - 8, toolbarRect.top)) + "px";
+    if (panel === colorPanel) {
+      const panelRect = panel.getBoundingClientRect();
+      const trigger = colorButton.getBoundingClientRect();
+      if (panelRect.right > toolbarRect.left && panelRect.left < toolbarRect.right) {
+        if (trigger.bottom + panelRect.height + 16 <= window.innerHeight) panel.style.top = `${trigger.bottom + 8}px`;
+        else if (trigger.top - panelRect.height >= 16) panel.style.top = `${trigger.top - panelRect.height - 8}px`;
+      }
+    }
   }
 
   function setInfoUnread(unread) {
     infoButton.dataset.unread = String(Boolean(unread));
-    infoButton.title = unread ? "Show assistant feedback — unread updates" : "Show assistant feedback";
+    infoButton.title = unread ? "Vibink · unread updates · drag to move" : "Vibink · drag to move";
     infoButton.setAttribute("aria-label", infoButton.title);
   }
 
   function setFeedbackPanel(open) {
     const next = Boolean(open);
     feedbackPanel.hidden = !next;
+    feedbackPanel.setAttribute("aria-label", "Agent feedback");
+    feedbackPanel.querySelector(".vb-panel-title").textContent = "Agent feedback";
     infoButton.setAttribute("aria-expanded", String(next));
     infoButton.setAttribute("aria-pressed", String(next));
+    updateFeedbackPanel();
     if (next) {
       setInfoUnread(false);
       positionPanel(feedbackPanel);
     }
   }
 
-  function openProposalPanel() {
-    setFeedbackPanel(true);
-    proposalStatus.focus?.();
-  }
-
   function updateFeedbackPanel() {
     updateReviewControls();
-    feedbackMessage.textContent = state.assistantMessage || "No assistant suggestion yet.";
+    statusText.hidden = [DEFAULT_STATUS, DISCONNECTED_STATUS].includes(statusText.textContent);
+    reviewControls.element.hidden = !state.request;
+    feedbackMessage.textContent = state.assistantMessage;
+    feedbackMessage.hidden = !state.assistantMessage || state.assistantMessage === statusText.textContent;
     proposalStatus.textContent = state.activeProposal
       ? `Active draft: ${state.activeProposal.label}. Drag or resize it, then Approve or Reject.`
       : state.proposalResponse
         ? `Last draft response: ${state.proposalResponse.status}.`
-        : "No active visual proposal. Ask Codex by voice to place one, or use CSS after selecting a component.";
+        : "";
+    proposalStatus.hidden = !proposalStatus.textContent;
+    feedbackPanel.querySelector("[data-review-scope]").hidden = !(state.activeProposal || state.activeCompletionRequest || state.request);
     completionPrompt.hidden = !state.activeCompletionRequest;
     completionMessage.textContent = state.activeCompletionRequest?.message || "Is this good enough?";
     if (!feedbackPanel.hidden) setInfoUnread(false);
@@ -893,6 +1117,8 @@
 
   function updateReviewControls(connectionState) {
     reviewControls.update({
+      selectionLabel: state.selectedTarget?.selector || (state.areaSelection ? "Selected area" : state.annotations.length ? `${state.annotations.length} annotations` : ""),
+      canStart: Boolean(state.selectedTarget || state.areaSelection || state.annotations.length),
       request: state.request,
       connectionState: connectionState || (state.bridgeConnected ? (bridgeFailures ? "retrying" : "ready") : "disconnected"),
       previewAvailable: Boolean(state.request && (state.assistantOverlays.length || state.assistantAnnotations.length
@@ -937,7 +1163,7 @@
     setReviewView("preview", { requestId: state.request.requestId });
     renderAssistantOverlays();
     updateFeedbackPanel();
-    showToast("Request received by the local bridge. Continue with Codex.");
+    showToast("Suggestions requested. Continue with your agent.");
     return true;
   }
 
@@ -1071,6 +1297,7 @@
   }
 
   function resolvePointerTool(event) {
+    if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) return "select";
     if (temporaryEraserTool) return "eraser";
     if (temporarySelectTool) return "select";
     if (isCompatibilityMouse(event)) return null;
@@ -1112,8 +1339,9 @@
     const captureInk = mouseWantsInk || penTipDown;
     canvas.style.pointerEvents = captureInk ? "auto" : "none";
     canvas.style.cursor = captureInk
-      ? (penTipDown ? "none" : "crosshair")
+      ? (penTipDown ? "none" : state.tool === "select" || shiftSelectionActive ? "pointer" : "default")
       : "default";
+    if (!state.enabled || (state.tool !== "select" && !shiftSelectionActive)) clearSelectionHover();
   }
 
   function requestViewportInvalidation() {
@@ -1140,7 +1368,7 @@
 
   function updateInputMode(label) {
     inputModeCue.textContent = label;
-    inputModeCue.parentElement.title = `Drag toolbar — ${label.toLowerCase()}`;
+    inputModeCue.title = label.toLowerCase();
   }
 
   function updateToolUi() {
@@ -1148,7 +1376,7 @@
       button.setAttribute("aria-pressed", String(button.dataset.tool === state.tool));
       button.dataset.stylus = String(stylusEnabled && button.dataset.tool === stylusTool && button.dataset.tool !== "hand");
     });
-    const stylusButton = toolbar.querySelector("[data-action='stylus']");
+    const stylusButton = selectPanel.querySelector("[data-action='stylus']");
     if (stylusButton) stylusButton.setAttribute("aria-pressed", String(stylusEnabled));
     syncCanvasHitTesting();
     if (!temporarySelectTool && !temporaryEraserTool) {
@@ -1263,11 +1491,14 @@
       return eraserPoint.x >= left && eraserPoint.x <= right && eraserPoint.y >= top && eraserPoint.y <= bottom;
     }
     if (annotation?.type === "text") {
-      const textWidth = Math.min(300, Math.max(48, String(annotation.text || "").length * 8));
+      const fontSize = clamp(annotation.fontSize ?? 15, 8, 72);
+      context.save(); context.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const textWidth = context.measureText(redact(annotation.text, 300)).width;
+      context.restore();
       return eraserPoint.x >= start.x - annotationRadius
         && eraserPoint.x <= start.x + textWidth + annotationRadius
-        && eraserPoint.y >= start.y - 30 - annotationRadius
-        && eraserPoint.y <= start.y + annotationRadius;
+        && eraserPoint.y >= start.y - annotationRadius
+        && eraserPoint.y <= start.y + fontSize + annotationRadius;
     }
     return distanceToSegment(eraserPoint, start, end) <= annotationRadius;
   }
@@ -1290,8 +1521,8 @@
     context.lineJoin = "round";
     context.strokeStyle = annotation.color || "#a78bfa";
     context.fillStyle = annotation.color || "#a78bfa";
-    const requestedWidth = clamp(annotation.width ?? 3, 1, 32);
-    context.lineWidth = annotation.type === "highlighter" ? Math.max(14, requestedWidth) : requestedWidth;
+    const requestedWidth = clamp(annotation.width ?? (annotation.type === "highlighter" ? 14 : 3), 1, 32);
+    context.lineWidth = requestedWidth;
     context.globalAlpha = annotation.type === "highlighter"
       ? Math.min(0.35, clamp(annotation.opacity ?? 0.28, 0.05, 1))
       : clamp(annotation.opacity ?? (annotation.source === "assistant" ? 0.9 : 1), 0.05, 1);
@@ -1393,26 +1624,119 @@
     return { readout, displayReadout, width, height, x, y };
   }
 
-  function selectRuler(annotation) {
-    selectedRulerId = annotation?.id || null;
-    render();
-    if (annotation) showToast("Ruler selected. Delete / Backspace removes it; Ctrl+Z restores it.");
+  function selectedAnnotations() {
+    return state.annotations.filter(item => selectedAnnotationIds.has(item.id));
   }
 
-  function deleteSelectedRuler() {
-    if (!state.annotations.some((item) => item.id === selectedRulerId && item.type === "ruler")) return;
+  function selectAnnotation(annotation, { additive = false, toggle = false } = {}) {
+    if (!additive && !toggle) selectedAnnotationIds.clear();
+    if (annotation) {
+      if (toggle && selectedAnnotationIds.has(annotation.id)) selectedAnnotationIds.delete(annotation.id);
+      else selectedAnnotationIds.add(annotation.id);
+    }
+    const moveHint = state.tool === "select" ? "Drag to move" : "Shift-drag to move";
+    if (annotation) {
+      canvas.tabIndex = -1;
+      canvas.setAttribute("aria-label", `${selectedAnnotationIds.size} annotations selected. ${moveHint}. Use handles to resize; Delete or Backspace to remove.`);
+      canvas.focus({ preventScroll: true });
+    }
+    render();
+    if (annotation) showToast(`${selectedAnnotationIds.size} selected. ${moveHint}; handles resize; Ctrl+Z undoes.`);
+  }
+
+  function annotationTransform(event, options = {}) {
+    const originals = selectedAnnotations();
+    return { type: "annotation-move", originals, movedItems: originals, startClientX: event.clientX, startClientY: event.clientY, changed: false, dragged: false, ...options };
+  }
+
+  function mapAnnotationGeometry(original, transform) {
+    const moved = { ...original };
+    for (const key of ["start", "end", "anchor"]) if (original[key]) moved[key] = transform(original[key]);
+    if (original.points) moved.points = original.points.map(transform);
+    if (Number.isFinite(original.x) && Number.isFinite(original.y)) { const p = transform({x:original.x,y:original.y}); moved.x=p.x; moved.y=p.y; }
+    if (Number.isFinite(original.x2) && Number.isFinite(original.y2)) { const p = transform({x:original.x2,y:original.y2}); moved.x2=p.x; moved.y2=p.y; }
+    return moved;
+  }
+
+  function updateAnnotationMove(draft, event) {
+    if (draft.resizeHandle) { updateAnnotationResize(draft, event); return; }
+    if (!draft.dragged && Math.hypot(event.clientX - draft.startClientX, event.clientY - draft.startClientY) < SELECT_DRAG_THRESHOLD_PX) return;
+    draft.dragged = true;
+    const box = selectionBounds(draft.originals);
+    const dx = clamp(event.clientX - draft.startClientX, -box.left, Math.max(-box.left, innerWidth - box.right)) / innerWidth;
+    const dy = clamp(event.clientY - draft.startClientY, -box.top, Math.max(-box.top, innerHeight - box.bottom)) / innerHeight;
+    const translate = p => ({ ...p, x: p.x + dx, y: p.y + dy });
+    draft.movedItems = draft.originals.map(original => mapAnnotationGeometry(original, translate));
+    draft.changed = dx !== 0 || dy !== 0;
+    canvas.style.cursor = "grabbing";
+  }
+
+  function updateAnnotationResize(draft, event) {
+    const dx = event.clientX - draft.startClientX, dy = event.clientY - draft.startClientY;
+    if (!draft.dragged && Math.hypot(dx, dy) < 2) return;
+    draft.dragged = true;
+    const original = draft.originals[0], handle = draft.resizeHandle;
+    const moved = { ...original };
+    if (draft.originals.length === 1 && (handle === "start" || handle === "end")) {
+      const source = handle === "start" ? annotationStart(original) : annotationEnd(original);
+      const point = { x: clamp(source.x + dx / innerWidth), y: clamp(source.y + dy / innerHeight) };
+      const other = handle === "start" ? annotationEnd(original) : annotationStart(original);
+      if (pixelDistance(point, other) < 4) return;
+      moved[handle] = point;
+      if (handle === "start") { moved.x = point.x; moved.y = point.y; }
+      else { moved.x2 = point.x; moved.y2 = point.y; }
+      draft.movedItems = [moved];
+    } else {
+      const box = selectionBounds(draft.originals), west = handle.includes("w"), north = handle.includes("n");
+      const anchorX = west ? box.right : box.left, anchorY = north ? box.bottom : box.top;
+      const oldWidth = Math.max(1, box.right - box.left), oldHeight = Math.max(1, box.bottom - box.top);
+      const roomX = Math.max(1, west ? anchorX : innerWidth - anchorX), roomY = Math.max(1, north ? anchorY : innerHeight - anchorY);
+      let width = clamp(oldWidth + (west ? -dx : dx), Math.min(12, roomX), roomX);
+      let height = clamp(oldHeight + (north ? -dy : dy), Math.min(12, roomY), roomY);
+      if (draft.originals.length > 1 || ["text", "circle"].includes(original.type)) {
+        const fonts = draft.originals.filter(item => item.type === "text").map(item => clamp(item.fontSize ?? 15, 8, 72));
+        const maxScale = Math.min(roomX / oldWidth, roomY / oldHeight, ...fonts.map(size => 72 / size));
+        const minScale = Math.min(maxScale, Math.max(fonts.length ? 0 : 12 / Math.min(oldWidth, oldHeight), ...fonts.map(size => 8 / size)));
+        const scale = clamp((width * oldWidth + height * oldHeight) / (oldWidth ** 2 + oldHeight ** 2), minScale, maxScale);
+        width = oldWidth * scale; height = oldHeight * scale;
+      }
+      const sx = width / oldWidth, sy = height / oldHeight;
+      const transform = point => ({ ...point, x: clamp((anchorX + (point.x * innerWidth - anchorX) * sx) / innerWidth), y: clamp((anchorY + (point.y * innerHeight - anchorY) * sy) / innerHeight) });
+      draft.movedItems = draft.originals.map(item => {
+        const result = mapAnnotationGeometry(item, transform);
+        if (item.type === "text") result.fontSize = clamp(item.fontSize ?? 15, 8, 72) * sx;
+        if (item.cornerRadius) result.cornerRadius = item.cornerRadius * Math.min(sx, sy);
+        return result;
+      });
+    }
+    draft.changed = JSON.stringify(draft.movedItems) !== JSON.stringify(draft.originals);
+    canvas.style.cursor = "grabbing";
+  }
+
+  function saveAnnotationTransform(draft) {
+    if (!draft.changed) return;
     addHistory();
-    state.annotations = state.annotations.filter((item) => item.id !== selectedRulerId);
-    selectedRulerId = null;
+    const moved = new Map(draft.movedItems.map(item => [item.id, item]));
+    state.annotations = state.annotations.map(annotation => moved.get(annotation.id) || annotation);
+    state.sequence += 1; schedulePublish();
+  }
+
+  function deleteSelectedAnnotation() {
+    clearSelectionHover();
+    if (!selectedAnnotations().length) return;
+    addHistory();
+    state.annotations = state.annotations.filter((item) => !selectedAnnotationIds.has(item.id));
+    selectedAnnotationIds.clear();
     state.sequence += 1;
     render();
     schedulePublish();
   }
 
   function renderRulerControls() {
-    const rulers = state.annotations.filter((item) => item.type === "ruler");
-    if (!rulers.some((item) => item.id === selectedRulerId)) selectedRulerId = null;
-    deleteRulerButton.disabled = !selectedRulerId;
+    const moved = new Map((state.draft?.type === "annotation-move" ? state.draft.movedItems : []).map(item => [item.id, item]));
+    const rulers = state.annotations.filter((item) => item.type === "ruler").map(item => moved.get(item.id) || item);
+    const present = new Set(state.annotations.map(item => item.id));
+    for (const id of selectedAnnotationIds) if (!present.has(id)) selectedAnnotationIds.delete(id);
     rulerLabels.hidden = !state.enabled || !["select", "ruler"].includes(state.tool);
     const ids = new Set(rulers.map((item) => item.id));
     for (const button of Array.from(rulerLabels.children)) if (!ids.has(button.dataset.rulerId)) button.remove();
@@ -1423,22 +1747,56 @@
         button.type = "button";
         button.className = "vb-ruler-label";
         button.dataset.rulerId = ruler.id;
-        button.addEventListener("click", () => selectRuler(ruler));
+        button.addEventListener("click", event => selectAnnotation(ruler, { toggle: event.shiftKey }));
         rulerLabels.append(button);
       }
       const box = rulerLabelLayout(ruler);
       button.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px`;
       button.setAttribute("aria-label", `Select ruler: ${box.readout}`);
-      button.setAttribute("aria-pressed", String(ruler.id === selectedRulerId));
+      button.setAttribute("aria-pressed", String(selectedAnnotationIds.has(ruler.id)));
       button.title = `${box.readout}. Select to delete this ruler.`;
     }
-    const selected = rulers.find((item) => item.id === selectedRulerId);
-    if (selected) {
-      const start = pixel(annotationStart(selected));
-      const end = pixel(annotationEnd(selected));
-      context.save(); context.strokeStyle = "#fff"; context.lineWidth = 2; context.setLineDash([4, 4]);
-      context.beginPath(); context.moveTo(start.x, start.y); context.lineTo(end.x, end.y); context.stroke(); context.restore();
+  }
+
+  function annotationBounds(selected) {
+    const points = Array.isArray(selected.points) && selected.points.length
+      ? selected.points.map(pixel) : [pixel(annotationStart(selected)), pixel(annotationEnd(selected))];
+    let left = Math.min(...points.map(point => point.x)), right = Math.max(...points.map(point => point.x));
+    let top = Math.min(...points.map(point => point.y)), bottom = Math.max(...points.map(point => point.y));
+    if (selected.type === "text") {
+      const fontSize = clamp(selected.fontSize ?? 15, 8, 72);
+      context.save(); context.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      right = left + context.measureText(redact(selected.text, 300)).width; bottom = top + fontSize; context.restore();
     }
+    return { left, right, top, bottom };
+  }
+
+  function renderSelectedAnnotation() {
+    const selected = state.draft?.type === "annotation-move" ? state.draft.movedItems : selectedAnnotations();
+    resizeHandles.hidden = !state.enabled || !selected.length;
+    resizeHandles.dataset.selectionCount = String(selected.length);
+    resizeHandles.setAttribute("aria-label", `Resize ${selected.length} selected annotations`);
+    canvas.setAttribute("aria-label", `${selected.length} annotations selected. ${state.tool === "select" ? "Drag" : "Shift-drag"} to move; handles resize; Delete removes.`);
+    if (!selected.length) return;
+    const { left, right, top, bottom } = selectionBounds(selected);
+    const padding = Math.max(6, ...selected.map(item => Number(item.width || 3) / 2 + 3));
+    context.save(); context.strokeStyle = "#fff"; context.lineWidth = 1.5; context.setLineDash([4, 4]);
+    context.strokeRect(left - padding, top - padding, Math.max(1, right - left) + padding * 2, Math.max(1, bottom - top) + padding * 2);
+    context.restore();
+    const endpoints = selected.length === 1 && ["arrow", "ruler", "laser"].includes(selected[0].type);
+    const positions = endpoints ? { start: pixel(annotationStart(selected[0])), end: pixel(annotationEnd(selected[0])) } : {
+      nw: {x:left-padding,y:top-padding}, ne: {x:right+padding,y:top-padding}, sw: {x:left-padding,y:bottom+padding}, se: {x:right+padding,y:bottom+padding},
+    };
+    const inset = matchMedia("(pointer:coarse)").matches ? 22 : 12;
+    for (const button of resizeHandles.children) {
+      const point = positions[button.dataset.resizeHandle]; button.hidden = !point;
+      if (point) { button.style.left = `${clamp(point.x,inset,innerWidth-inset)}px`; button.style.top = `${clamp(point.y,inset,innerHeight-inset)}px`; }
+    }
+  }
+
+  function selectionBounds(annotations) {
+    const boxes = annotations.map(annotationBounds);
+    return { left: Math.min(...boxes.map(box => box.left)), right: Math.max(...boxes.map(box => box.right)), top: Math.min(...boxes.map(box => box.top)), bottom: Math.max(...boxes.map(box => box.bottom)) };
   }
 
   function drawAnnotation(annotation) {
@@ -1746,25 +2104,31 @@
   function render() {
     const startedAt = performance.now();
     context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    inkCache.paint(context, [state.annotations, state.assistantAnnotations, state.previewView],
+    const movingItems = state.draft?.type === "annotation-move" ? state.draft.originals : null;
+    const movingIds = new Set(movingItems?.map(item => item.id));
+    inkCache.paint(context, [state.annotations, state.assistantAnnotations, state.previewView, movingItems],
       window.innerWidth, window.innerHeight, Math.min(2, window.devicePixelRatio || 1), (target) => {
         const visibleContext = context;
         context = target;
         try {
-          state.annotations.forEach(drawAnnotation);
+          state.annotations.forEach(annotation => { if (!movingIds.has(annotation.id)) drawAnnotation(annotation); });
           if (state.previewView !== "original") {
             state.assistantAnnotations.forEach((annotation) => drawAnnotation({ ...annotation, source: "assistant" }));
           }
         } finally { context = visibleContext; }
       });
-    if (state.draft?.type === "selection" && state.draft.dragging) {
+    if (state.draft?.type === "annotation-move") {
+      state.draft.movedItems.forEach(drawAnnotation);
+    } else if (state.draft?.type === "selection" && state.draft.dragging) {
       renderSelectionArea(selectionDraftArea(state.draft), true);
     } else if (state.draft && state.draft.type !== "eraser") {
       drawAnnotation(state.draft);
     }
     renderTarget(state.selectedTarget);
     renderSelectionArea(state.areaSelection);
+    positionAreaActions();
     renderRulerControls();
+    renderSelectedAnnotation();
     localMetrics.record("renderMs", performance.now() - startedAt);
   }
 
@@ -1810,6 +2174,7 @@
   }
 
   function undo() {
+    clearSelectionHover();
     if (!state.history.length) return;
     state.redo.push(state.annotations.map((item) => clonePlainData(item)));
     if (state.redo.length > 30) state.redo.shift();
@@ -1820,6 +2185,7 @@
   }
 
   function redo() {
+    clearSelectionHover();
     if (!state.redo.length) return;
     state.history.push(state.annotations.map((item) => clonePlainData(item)));
     if (state.history.length > 30) state.history.shift();
@@ -1830,13 +2196,15 @@
   }
 
   function clearAnnotations() {
+    clearSelectionHover();
     if (!state.annotations.length) return;
-    if (!window.confirm("Clear your annotations on this page? The current component or area selection will stay selected.")) return;
     addHistory();
     state.annotations = [];
+    selectedAnnotationIds.clear();
     state.sequence += 1;
     render();
     schedulePublish();
+    showToast("Annotations cleared. Undo restores them.");
   }
 
   function clearUserTaskContext() {
@@ -2012,17 +2380,21 @@
   }
 
   function closeTextEditor(commitText = false) {
-    if (commitText && textAnchor && textEditor.value.trim()) {
+    const anchor = textAnchor;
+    const text = textEditor.value.trim();
+    // Hiding a focused editor fires blur. Clear its pending value first so
+    // Enter and that blur cannot commit the same note twice.
+    textAnchor = null;
+    textEditor.hidden = true;
+    if (commitText && anchor && text) {
       commit({
         id: id("text"),
         type: "text",
-        anchor: textAnchor,
-        text: redact(textEditor.value, 300),
-        color: state.color,
+        anchor,
+        text: redact(text, 300),
+        color: colorForTool("text"),
       });
     }
-    textEditor.hidden = true;
-    textAnchor = null;
   }
 
   const CSS_STYLE_PROPERTIES = [
@@ -2200,7 +2572,7 @@
       lastWritten: null,
     };
     syncCssDraftControls();
-    cssPanel.querySelector("[data-css-status]").textContent = "Draft preview is local and temporary; no source has changed.";
+    cssPanel.querySelector("[data-css-status]").textContent = "";
     cssPanel.hidden = false;
     positionPanel(cssPanel);
   }
@@ -2226,7 +2598,7 @@
     syncCssDraftControls();
     refreshSelectedTarget();
     render();
-    cssPanel.querySelector("[data-css-status]").textContent = "Draft reset to the component's exact starting appearance.";
+    cssPanel.querySelector("[data-css-status]").textContent = "Preview reset.";
     if (withdrewProposal && state.enabled) {
       state.sequence += 1;
       void publishState(true);
@@ -2245,7 +2617,7 @@
       note: "Owner-submitted visual CSS draft. It does not authorize a source edit.",
     };
     state.sequence += 1;
-    cssPanel.querySelector("[data-css-status]").textContent = "Proposal sent to the paired task. Preview remains temporary; source is unchanged.";
+    cssPanel.querySelector("[data-css-status]").textContent = "Sent to your agent. This page is still a preview.";
     void publishState(true);
     showToast("CSS draft sent to Codex as a proposal.");
   }
@@ -2366,10 +2738,13 @@
   function selectOverlayTool(tool) {
     if (!TOOL_META[tool]) return;
     if (tool !== "hand") stylusTool = tool;
+    selectedAnnotationIds.clear();
     cancelActivePointerGesture(tool);
-    selectedRulerId = null;
+    if (coloredTool(tool)) colorTool = coloredTool(tool);
+    syncAnnotationColor();
     setColorPanel(false);
     setShapePanel(false);
+    setSelectPanel(false);
     state.sequence += 1;
     showToast(TOOL_META[state.tool].label);
     schedulePublish();
@@ -2377,6 +2752,7 @@
 
   function beginPagePointerInteraction(event, detectTemporaryModes = true) {
     if (!event.isTrusted) return;
+    clearSelectionHover();
     if (eventFromOverlayChrome(event)) return;
     updatePointerAffordance(event);
     if (event.pointerType === "touch") {
@@ -2385,9 +2761,13 @@
     }
     if (isCompatibilityMouse(event)) return;
     if (!state.enabled) return;
+    const shiftSelect = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+    // Shift is an annotation-only override. A miss must never draw or erase.
+    const shiftedAnnotation = shiftSelect ? [...state.annotations].reverse().find(item => annotationHitByEraser(item, normalizedPoint(event), 12)) : null;
+    if (shiftSelect && !shiftedAnnotation) return;
     if (event.pointerType === "pen") registerStylusFromEvent(event);
-    const temporaryEraser = detectTemporaryModes && enterTemporaryPenEraser(event);
-    if (detectTemporaryModes && !temporaryEraser) enterTemporaryPenSelect(event);
+    const temporaryEraser = !shiftSelect && detectTemporaryModes && enterTemporaryPenEraser(event);
+    if (!shiftSelect && detectTemporaryModes && !temporaryEraser) enterTemporaryPenSelect(event);
     const pointerTool = resolvePointerTool(event);
     if (!pointerTool || pointerTool === "hand") return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -2407,14 +2787,16 @@
     schedulePublish();
     const point = normalizedPoint(event);
     if (["select", "ruler"].includes(pointerTool)) {
-      const ruler = [...state.annotations].reverse().find((item) => item.type === "ruler" && annotationHitByEraser(item, point, 12));
-      if (ruler) {
-        selectRuler(ruler);
-        state.draft = null;
+      const annotation = shiftedAnnotation || [...state.annotations].reverse().find((item) => (pointerTool === "select" || item.type === "ruler") && annotationHitByEraser(item, point, 12));
+      if (annotation) {
+        const alreadySelected = selectedAnnotationIds.has(annotation.id);
+        selectAnnotation(annotation, { additive: shiftSelect || alreadySelected });
+        state.draft = pointerTool === "select" ? annotationTransform(event, { shiftSelect, toggleOnClick: shiftSelect && alreadySelected ? annotation.id : null }) : null;
         return;
       }
-      selectedRulerId = null;
+      selectedAnnotationIds.clear();
     }
+    if (!["select", "ruler"].includes(pointerTool)) selectedAnnotationIds.clear();
     if (pointerTool === "eraser") {
       state.draft = { type: "eraser", changed: false, historySaved: false };
       eraseUserAnnotationsAt(point);
@@ -2436,10 +2818,11 @@
       return;
     }
     if (pointerTool === "pen" || pointerTool === "highlighter") {
-      state.draft = { id: id(pointerTool), type: pointerTool, color: state.color, points: [point] };
+      state.draft = { id: id(pointerTool), type: pointerTool, color: colorForTool(pointerTool), width: toolWidths[pointerTool], points: [point] };
       return;
     }
-    state.draft = { id: id(pointerTool), type: pointerTool, color: state.color, start: point, end: point };
+    state.draft = { id: id(pointerTool), type: pointerTool, color: colorForTool(pointerTool), start: point, end: point };
+    if (pointerTool === "arrow") state.draft.width = toolWidths.arrow;
     if (pointerTool === "rectangle") {
       if (shapeVariant === "circle") state.draft.type = "circle";
       if (shapeVariant === "rounded") state.draft.cornerRadius = 16;
@@ -2452,15 +2835,17 @@
 
   window.addEventListener("pointermove", (event) => {
     if (!event.isTrusted) return;
+    shiftSelectionActive = Boolean(event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event));
+    previewSelection(event);
     if (eventFromOverlayChrome(event) && drawingPointerId !== event.pointerId) return;
     updatePointerAffordance(event);
-    if (event.pointerType === "touch") {
+    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
     }
     if (isCompatibilityMouse(event) && drawingPointerId !== event.pointerId) return;
     if (event.pointerType === "pen") registerStylusFromEvent(event);
-    if (event.pointerType === "pen" && drawingPointerId === event.pointerId) {
+    if (event.pointerType === "pen" && drawingPointerId === event.pointerId && !state.draft?.shiftSelect) {
       if ((temporarySelectTool || temporaryEraserTool) && !penTipIsDown(event)) {
         const draft = state.draft;
         const changed = draft?.type === "eraser" && draft.changed;
@@ -2561,7 +2946,9 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     const point = normalizedPoint(event);
-    if (state.draft.type === "eraser") {
+    if (state.draft.type === "annotation-move") {
+      updateAnnotationMove(state.draft, event);
+    } else if (state.draft.type === "eraser") {
       const coalesced = event.getCoalescedEvents?.() || [event];
       coalesced.forEach((pointerEvent) => eraseUserAnnotationsAt(normalizedPoint(pointerEvent)));
     } else if (state.draft.type === "selection") {
@@ -2582,7 +2969,7 @@
 
   window.addEventListener("pointerup", (event) => {
     if (!event.isTrusted) return;
-    if (event.pointerType === "touch") {
+    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
     }
@@ -2633,6 +3020,13 @@
       flushPendingViewportInvalidation();
       return;
     }
+    if (draft?.type === "annotation-move") {
+      updateAnnotationMove(draft, event);
+      saveAnnotationTransform(draft);
+      if (!draft.dragged && draft.toggleOnClick) { selectedAnnotationIds.delete(draft.toggleOnClick); showToast(`${selectedAnnotationIds.size} selected.`); }
+      restoreTemporaryPenModes(event); syncCanvasHitTesting(); render(); flushPendingViewportInvalidation();
+      return;
+    }
     if (draft?.type === "selection") {
       const dragged = draft.dragging || Math.hypot(
         event.clientX - draft.startClientX,
@@ -2653,7 +3047,7 @@
 
   function interruptActiveStroke(event) {
     if (!event.isTrusted) return;
-    if (event.pointerType === "touch") {
+    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
     }
@@ -2680,7 +3074,7 @@
         state.sequence += 1;
         schedulePublish();
       }
-    } else if (draft && draft.type !== "selection") {
+    } else if (draft && !["selection", "annotation-move"].includes(draft.type)) {
       commit(draft);
     }
     restoreTemporaryPenModes(event, true);
@@ -2788,55 +3182,196 @@
   }
 
   isolateOverlayControls(toolbar, { preservePageFocus: true });
+  isolateOverlayControls(areaActions);
   isolateOverlayControls(feedbackPanel);
   isolateOverlayControls(cssPanel);
   isolateOverlayControls(proposalFrame);
   isolateOverlayControls(colorPanel);
   isolateOverlayControls(shapePanel);
+  isolateOverlayControls(selectPanel);
   isolateOverlayControls(rulerLabels);
+  isolateOverlayControls(resizeHandles);
+  for (const button of resizeHandles.children) {
+    button.addEventListener("pointerdown", event => {
+      if (!event.isTrusted || event.button !== 0 || !state.enabled || drawingPointerId !== null) return;
+      if (!selectedAnnotations().length) return;
+      event.preventDefault(); event.stopPropagation(); clearSelectionHover();
+      drawingPointerId = event.pointerId;
+      stylusDrawing = event.pointerType === "pen";
+      state.draft = annotationTransform(event, {resizeHandle:button.dataset.resizeHandle});
+      try { canvas.setPointerCapture(event.pointerId); } catch { /* Window listeners still complete the gesture. */ }
+      state.sequence += 1; schedulePublish();
+    });
+    button.addEventListener("keydown", event => {
+      if (!event.isTrusted || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey || drawingPointerId !== null) return;
+      if (!selectedAnnotations().length) return;
+      event.preventDefault(); event.stopPropagation(); clearSelectionHover();
+      const amount = event.shiftKey ? 10 : 2;
+      const delta = {ArrowLeft:[-amount,0],ArrowRight:[amount,0],ArrowUp:[0,-amount],ArrowDown:[0,amount]}[event.key];
+      const draft = annotationTransform({clientX:0,clientY:0}, {resizeHandle:button.dataset.resizeHandle});
+      updateAnnotationResize(draft,{clientX:delta[0],clientY:delta[1]}); saveAnnotationTransform(draft); syncCanvasHitTesting(); render();
+    });
+  }
+
+  const eraserButton = toolbar.querySelector("[data-tool='eraser']");
+  const eraserSlot = document.createElement("span"); eraserSlot.className = "vb-eraser-slot";
+  const eraserIcon = eraserButton.querySelector(".vb-icon"); eraserIcon.replaceWith(eraserSlot); eraserSlot.append(eraserIcon);
+  eraserSlot.insertAdjacentHTML("beforeend", "<svg class='vb-eraser-ring' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9' fill='none' stroke='currentColor' opacity='.35' stroke-width='1.5'/><circle data-hold-meter cx='12' cy='12' r='9' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1' transform='rotate(-90 12 12)'/></svg>");
+  const eraserMeter = eraserSlot.querySelector("[data-hold-meter]");
+  const eraserLabel = eraserButton.querySelector(".vb-control-label");
+  eraserLabel.classList.add("vb-eraser-label");
+  eraserLabel.setAttribute("aria-hidden", "true");
+  eraserLabel.innerHTML = "<span data-label='normal'>Eraser</span><span data-label='clear'>Erase all</span>";
+  const ERASER_HOLD_MS = 500;
+  let eraserHoldTimer = null, eraserHoldConsumed = false, eraserMeterAnimation = null;
+  function resetEraserMeter() {
+    eraserLabel.dataset.holding = "false";
+    eraserMeterAnimation?.cancel(); eraserMeterAnimation = null;
+    eraserMeter.style.strokeDashoffset = "1"; eraserSlot.dataset.holding = "false";
+  }
+  function cancelEraserHold() {
+    eraserLabel.dataset.holding = "false";
+    clearTimeout(eraserHoldTimer); eraserHoldTimer = null;
+    if (!eraserMeterAnimation) return;
+    const offset = Number.parseFloat(getComputedStyle(eraserMeter).strokeDashoffset);
+    eraserMeterAnimation.cancel();
+    if (offset >= 1 || reducedMotionQuery?.matches) { resetEraserMeter(); return; }
+    const drain = eraserMeter.animate([{strokeDashoffset: String(offset)}, {strokeDashoffset:"1"}], {duration:120,easing:"ease-out",fill:"forwards"});
+    eraserMeterAnimation = drain;
+    drain.onfinish = () => { if (eraserMeterAnimation === drain) resetEraserMeter(); };
+  }
+  eraserButton.addEventListener("pointerdown", event => {
+    cancelEraserHold(); resetEraserMeter(); eraserHoldConsumed = false;
+    if (!event.isTrusted || event.button !== 0 || !state.enabled) return;
+    eraserSlot.dataset.holding = "true";
+    eraserLabel.dataset.holding = "true";
+    eraserMeterAnimation = eraserMeter.animate([{strokeDashoffset:"1"},{strokeDashoffset:"0"}], {duration:ERASER_HOLD_MS,easing:"linear",fill:"forwards"});
+    eraserHoldTimer = setTimeout(() => {
+      eraserHoldTimer = null; resetEraserMeter();
+      if (!state.enabled) return;
+      eraserHoldConsumed = true;
+      selectOverlayTool("eraser"); clearAnnotations();
+    }, ERASER_HOLD_MS);
+  });
+  eraserButton.addEventListener("pointerleave", cancelEraserHold);
+  eraserButton.addEventListener("keydown", event => {
+    if (event.repeat && ["Enter", " "].includes(event.key)) event.preventDefault();
+  });
+  window.addEventListener("pointerup", cancelEraserHold, true);
+  window.addEventListener("pointercancel", cancelEraserHold, true);
+  window.addEventListener("blur", cancelEraserHold);
+  window.addEventListener("blur", clearSelectionHover);
+  window.addEventListener("blur", () => { shiftSelectionActive = false; syncCanvasHitTesting(); });
+  window.addEventListener("blur", () => { if (state.draft?.type === "annotation-move") cancelActivePointerGesture(); });
+  window.addEventListener("pointerout", event => { if (!event.relatedTarget) clearSelectionHover(); }, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) clearSelectionHover(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancelEraserHold(); });
 
   toolbar.querySelectorAll("[data-tool]").forEach((button) => {
-    button.addEventListener("click", () => {
+    if (Object.hasOwn(WIDTH_DEFAULTS, button.dataset.tool)) {
+      button.setAttribute("aria-controls", colorPanel.id);
+      button.setAttribute("aria-expanded", "false");
+    }
+    if (button === selectButton) return;
+    button.addEventListener("click", (event) => {
+      if (button.dataset.tool === "eraser") {
+        if (!event.isTrusted) return;
+        if (eraserHoldConsumed) { eraserHoldConsumed = false; return; }
+        if (state.tool === "eraser") { clearAnnotations(); return; }
+      }
       if (button === shapeButton && state.tool === "rectangle") { setShapePanel(shapePanel.hidden); return; }
+      if (Object.hasOwn(WIDTH_DEFAULTS, button.dataset.tool) && state.tool === button.dataset.tool) {
+        setColorPanel(colorPanel.hidden); return;
+      }
       selectOverlayTool(button.dataset.tool);
     });
   });
   function setColorPanel(open) {
     colorPanel.hidden = !open;
     colorButton.setAttribute("aria-expanded", String(Boolean(open)));
+    for (const tool of Object.keys(WIDTH_DEFAULTS)) toolbar.querySelector(`[data-tool='${tool}']`).setAttribute("aria-expanded", String(Boolean(open && colorTool === tool)));
     if (open) positionPanel(colorPanel);
   }
+  function setSelectPanel(open) {
+    selectPanel.hidden = !open; selectButton.setAttribute("aria-expanded",String(Boolean(open)));
+    if (open) positionPanel(selectPanel);
+  }
+  selectPanel.querySelector("[data-panel-close='select']").addEventListener("click",()=>{setSelectPanel(false);selectButton.focus();});
   function setShapePanel(open) {
     shapePanel.hidden = !open;
     shapeButton.setAttribute("aria-expanded", String(Boolean(open)));
+    shapePanel.querySelectorAll("[data-shape]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.shape === shapeVariant)));
     if (open) positionPanel(shapePanel);
   }
-  shapePanel.querySelector("[data-panel-close='shape']").addEventListener("click", () => { setShapePanel(false); shapeButton.focus(); });
   shapePanel.querySelectorAll("[data-shape]").forEach((button) => button.addEventListener("click", () => {
     shapeVariant = button.dataset.shape;
     selectOverlayTool("rectangle");
-    showToast(`${button.textContent} selected. Drag to draw; click Shape again for options.`);
+    showToast(`${button.getAttribute("aria-label")} selected. Drag to draw; click Shape again for options.`);
     shapeButton.focus();
   }));
+  function syncAnnotationColor() {
+    state.color = toolColors[colorTool];
+    colorInput.value = state.color;
+    colorButton.querySelector(".vb-color-swatch").style.background = state.color;
+    const label = `${TOOL_META[colorTool].shortLabel} color`;
+    colorButton.title = label; colorButton.setAttribute("aria-label", label);
+    colorPanel.setAttribute("aria-label",label);
+    colorPanel.querySelector(".vb-color-bucket").style.color=state.color;
+    thicknessControl.hidden = !Object.hasOwn(WIDTH_DEFAULTS, colorTool);
+    if (!thicknessControl.hidden) {
+      thicknessInput.value = String(toolWidths[colorTool]);
+      thicknessInput.setAttribute("aria-label", `${TOOL_META[colorTool].shortLabel} thickness`);
+      thicknessInput.setAttribute("aria-valuetext", `${toolWidths[colorTool]} pixels`);
+      thicknessInput.style.setProperty("--stroke-color", state.color);
+      thicknessInput.style.setProperty("--stroke-size", `${toolWidths[colorTool]}px`);
+      thicknessInput.style.setProperty("--knob-size", `${Math.max(14, toolWidths[colorTool] + 8)}px`);
+    }
+    for(const swatch of colorPanel.querySelectorAll("[data-annotation-color]"))swatch.setAttribute("aria-pressed",String(swatch.dataset.annotationColor===state.color));
+    for(const [tool,color] of Object.entries(toolColors)) {
+      const button=toolbar.querySelector(`[data-tool='${tool}']`);
+      if(!button)continue;
+      const dot=button.querySelector(".vb-tool-color");dot.style.backgroundColor=color;dot.dataset.color=color;
+      const meta=TOOL_META[tool];
+      button.title=`${meta.label}${meta.shortcut ? ` (${meta.shortcut})` : ""} · color ${color}${Object.hasOwn(WIDTH_DEFAULTS,tool) ? " · click again for color and thickness" : ""}`;
+      button.setAttribute("aria-label",`${meta.label} · color ${color}`);
+    }
+  }
   function applyAnnotationColor(color) {
     if (!/^#[0-9a-f]{6}$/i.test(color)) return;
-    state.color = color;
-    colorInput.value = color;
-    colorButton.querySelector(".vb-color-swatch").style.background = color;
+    toolColors[colorTool] = color.toLowerCase(); changedToolColors.add(colorTool);
+    syncAnnotationColor();
+    void chrome.storage.local.set({ [colorKey(colorTool)]: toolColors[colorTool] });
   }
+  syncAnnotationColor();
+  void chrome.storage.local.get(Object.keys(COLOR_DEFAULTS).map(colorKey)).then(stored => {
+    for (const tool of Object.keys(COLOR_DEFAULTS)) {
+      const saved = stored[colorKey(tool)];
+      if (!changedToolColors.has(tool) && typeof saved === "string" && /^#[0-9a-f]{6}$/i.test(saved)) toolColors[tool] = saved.toLowerCase();
+    }
+    syncAnnotationColor();
+  });
   colorButton.addEventListener("click", () => setColorPanel(colorPanel.hidden));
   colorPanel.querySelector("[data-panel-close='color']").addEventListener("click", () => { setColorPanel(false); colorButton.focus(); });
   colorPanel.querySelectorAll("[data-annotation-color]").forEach((button) => button.addEventListener("click", () => applyAnnotationColor(button.dataset.annotationColor)));
   colorInput.addEventListener("input", () => applyAnnotationColor(colorInput.value));
-  deleteRulerButton.addEventListener("click", deleteSelectedRuler);
+  thicknessInput.addEventListener("input", () => {
+    if (!Object.hasOwn(WIDTH_DEFAULTS, colorTool)) return;
+    toolWidths[colorTool] = Math.round(clamp(Number(thicknessInput.value), 1, 32));
+    changedToolWidths.add(colorTool);
+    syncAnnotationColor();
+    void chrome.storage.local.set({ [widthKey(colorTool)]: toolWidths[colorTool] });
+  });
+  void chrome.storage.local.get(Object.keys(WIDTH_DEFAULTS).map(widthKey)).then(stored => {
+    for (const tool of Object.keys(WIDTH_DEFAULTS)) {
+      const saved = stored[widthKey(tool)];
+      if (!changedToolWidths.has(tool) && Number.isInteger(saved) && saved >= 1 && saved <= 32) toolWidths[tool] = saved;
+    }
+    syncAnnotationColor();
+  });
   toolbar.querySelector("[data-action='undo']").addEventListener("click", undo);
   toolbar.querySelector("[data-action='redo']").addEventListener("click", redo);
-  toolbar.querySelector("[data-action='stylus']").addEventListener("click", toggleStylusEnabled);
-  toolbar.querySelector("[data-action='clear']").addEventListener("click", clearAnnotations);
-  infoButton.addEventListener("click", () => setFeedbackPanel(feedbackPanel.hidden));
-  suggestButton.addEventListener("click", openProposalPanel);
+  selectPanel.querySelector("[data-action='stylus']").addEventListener("click", toggleStylusEnabled);
   cssButton.addEventListener("click", openCssDraft);
-  diagnosticsButton.addEventListener("click", toggleDiagnostics);
   toolbar.querySelector("[data-action='close']").addEventListener("click", () => setEnabled(false));
   feedbackPanel.querySelector("[data-panel-close='feedback']").addEventListener("click", () => setFeedbackPanel(false));
   cssPanel.querySelector("[data-panel-close='css']").addEventListener("click", () => cancelCssDraft({ publish: true }));
@@ -2863,70 +3398,92 @@
   cssPanel.querySelector("[data-css-action='reset']").addEventListener("click", resetCssDraft);
   cssPanel.querySelector("[data-css-action='cancel']").addEventListener("click", () => cancelCssDraft({ publish: true }));
   cssPanel.querySelector("[data-css-action='submit']").addEventListener("click", submitCssDraft);
-  toolbar.querySelector("[data-action='capture']").addEventListener("click", async () => {
-    const activationEpoch = state.activationEpoch;
-    const contextRevision = state.contextRevision;
-    const navigationAtConsent = navigationFingerprint();
-    const captureContext = {
-      activationEpoch,
-      contextRevision,
-      navigationFingerprint: navigationAtConsent,
+  function installHoldControl(button, {duration,visualDelay=0,holdLabel,canHold,onHold,onClick,onStart,onFinish,keyboardHold=true}) {
+    const icon=button.querySelector(".vb-icon,.vb-logo"),slot=document.createElement("span");slot.className="vb-eraser-slot";
+    icon.replaceWith(slot);slot.append(icon);
+    slot.insertAdjacentHTML("beforeend","<svg class='vb-eraser-ring' viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9' fill='none' stroke='currentColor' opacity='.35' stroke-width='1.5'/><circle data-action-hold-meter cx='12' cy='12' r='9' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1' transform='rotate(-90 12 12)'/></svg>");
+    const meter=slot.querySelector("[data-action-hold-meter]"),label=button.querySelector(".vb-control-label");
+    if(label && holdLabel){const normal=label.textContent;label.classList.add("vb-eraser-label");label.textContent="";for(const [kind,text] of [["normal",normal],["clear",holdLabel]]){const span=document.createElement("span");span.dataset.label=kind;span.textContent=text;label.append(span);}label.setAttribute("aria-hidden","true");}
+    let timer=null,revealTimer=null,animation=null,pointer=null,key=null,consumed=false,startPoint=null;
+    const reset=()=>{clearTimeout(timer);clearTimeout(revealTimer);timer=null;revealTimer=null;animation?.cancel();animation=null;slot.dataset.holding="false";if(label)label.dataset.holding="false";};
+    const finish=()=>{reset();pointer=null;key=null;startPoint=null;onFinish?.();};
+    const start=event=>{
+      reset();consumed=false;if(!canHold())return;
+      onStart?.(event);
+      const reveal=()=>{
+        slot.dataset.holding="true";if(label)label.dataset.holding="true";
+        animation=meter.animate([{strokeDashoffset:"1"},{strokeDashoffset:"0"}],{duration:duration-visualDelay,easing:"linear",fill:"forwards"});
+      };
+      if(visualDelay)revealTimer=setTimeout(reveal,visualDelay);else reveal();
+      timer=setTimeout(()=>{reset();if(!canHold())return;consumed=true;onHold();},duration);
     };
-    toolbar.style.visibility = "hidden";
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const result = await send({
-      type: "VIBINK_CAPTURE",
-      pageInstanceId: state.pageInstanceId,
-      activationEpoch,
-    });
-    toolbar.style.visibility = "";
-    refreshNavigationContext();
-    if (!captureContextMatches({
-      enabled: state.enabled,
-      activationEpoch: state.activationEpoch,
-      contextRevision: state.contextRevision,
-      navigationFingerprint: navigationFingerprint(),
-    }, captureContext)) return;
-    if (!result.ok) {
-      showToast(result.error || "Capture failed.");
-      return;
-    }
-    state.captureDataUrl = result.dataUrl;
-    state.sequence += 1;
-    const shared = await publishState(true);
-    state.captureDataUrl = null;
-    if (!state.enabled || state.activationEpoch !== activationEpoch) return;
-    refreshNavigationContext();
-    if (!captureContextMatches({
-      enabled: state.enabled,
-      activationEpoch: state.activationEpoch,
-      contextRevision: state.contextRevision,
-      navigationFingerprint: navigationFingerprint(),
-    }, captureContext)) {
-      const cleared = await publishState(true);
-      showToast(cleared.ok
-        ? "The page changed, so Vibink removed the captured frame."
-        : "The page changed; the discarded frame will expire within two minutes.");
-      return;
-    }
-    if (!shared.ok) {
-      showToast(shared.error || "The frame was not shared.");
-      return;
-    }
-    showToast("Frame shared locally with Codex for two minutes.");
-  });
+    button.addEventListener("pointerdown",event=>{if(!event.isTrusted||event.button!==0)return;consumed=false;if(!canHold())return;event.preventDefault();pointer=event.pointerId;startPoint={x:event.clientX,y:event.clientY};start(event);});
+    button.addEventListener("pointermove",event=>{if(pointer===event.pointerId&&startPoint&&Math.hypot(event.clientX-startPoint.x,event.clientY-startPoint.y)>8)consumed=true;});
+    button.addEventListener("pointerleave",()=>{if(pointer!==null&&!button.hasPointerCapture(pointer)){consumed=true;finish();}});
+    window.addEventListener("pointerup",event=>{if(pointer===event.pointerId)finish();},true);
+    window.addEventListener("pointercancel",event=>{if(pointer===event.pointerId){consumed=true;finish();}},true);
+    button.addEventListener("lostpointercapture",()=>{if(pointer!==null){consumed=true;finish();}});
+    button.addEventListener("keydown",event=>{if(!event.isTrusted||!["Enter"," "].includes(event.key))return;event.preventDefault();if(event.repeat)return;if(!keyboardHold||!canHold()){onClick();return;}key=event.key;start(event);});
+    button.addEventListener("keyup",event=>{if(event.key!==key)return;event.preventDefault();const completed=consumed;finish();if(!completed)onClick();consumed=false;});
+    button.addEventListener("click",()=>{if(consumed){consumed=false;return;}onClick();});
+    button.addEventListener("blur",()=>{if(key!==null){consumed=true;finish();}});
+    window.addEventListener("blur",()=>{if(pointer!==null||key!==null)consumed=true;finish();});
+    document.addEventListener("visibilitychange",()=>{if(document.hidden){if(pointer!==null||key!==null)consumed=true;finish();}});
+    window.addEventListener("keydown",event=>{if(event.key==="Escape"&&(pointer!==null||key!==null)){consumed=true;finish();}},true);
+  }
 
   const grip = toolbar.querySelector(".vb-grip");
-  let drag = null;
-  grip.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    const rect = toolbar.getBoundingClientRect();
-    drag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-    grip.setPointerCapture(event.pointerId);
-    event.preventDefault();
+  installHoldControl(selectButton, {
+    duration:500,visualDelay:180,canHold:()=>state.enabled,
+    onHold:()=>{selectOverlayTool("select");setSelectPanel(true);},
+    onClick:()=>{if(state.tool==="select")setSelectPanel(selectPanel.hidden);else selectOverlayTool("select");},
+  });
+  let drag = null, suppressLogoClick = false;
+  grip.addEventListener("pointerdown",event=>{
+    if(!event.isTrusted || event.button!==0 || !state.enabled)return;
+    event.preventDefault();suppressLogoClick=false;
+    const rect=toolbar.getBoundingClientRect();
+    drag={dx:event.clientX-rect.left,dy:event.clientY-rect.top,x:event.clientX,y:event.clientY,pointerId:event.pointerId,moved:false};
+    grip.setPointerCapture(event.pointerId);grip.dataset.dragging="true";
+  });
+  function finishLogoDrag() {
+    const finished=drag;drag=null;grip.dataset.dragging="false";
+    if(finished?.moved)suppressLogoClick=true;
+    if(finished && grip.hasPointerCapture(finished.pointerId))grip.releasePointerCapture(finished.pointerId);
+    if(finished?.moved){const rect=toolbar.getBoundingClientRect();void chrome.storage.local.set({[STORAGE_POSITION]:{left:rect.left,top:rect.top}});}
+  }
+  window.addEventListener("pointerup",event=>{if(drag?.pointerId===event.pointerId)finishLogoDrag();},true);
+  grip.addEventListener("pointercancel",()=>{suppressLogoClick=true;finishLogoDrag();});
+  grip.addEventListener("lostpointercapture",()=>{if(drag){suppressLogoClick=true;finishLogoDrag();}});
+  window.addEventListener("blur",finishLogoDrag);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)finishLogoDrag();});
+  grip.addEventListener("click",event=>{
+    if(suppressLogoClick && event.detail!==0){suppressLogoClick=false;return;}
+    if(!state.enabled)return;
+    if(state.request || state.assistantMessage || state.activeProposal || state.activeCompletionRequest)setFeedbackPanel(feedbackPanel.hidden);
+    else showToast(state.bridgeConnected ? "Connected to your agent" : "Agent disconnected");
+  });
+  installHoldControl(diagnosticsButton, {
+    duration:500, holdLabel:"Share errors", canHold:()=>state.enabled && !state.diagnosticsEnabled,
+    onHold:()=>toggleDiagnostics(true),
+    onClick:()=>{if(state.diagnosticsEnabled)toggleDiagnostics();else showToast("Hold Errors to share sanitized page errors for this session. Release early to cancel.");},
+  });
+  let suggestionPending = false;
+  const hasSuggestionContext = () => Boolean(state.selectedTarget || state.areaSelection || state.annotations.length);
+  installHoldControl(suggestButton, {
+    duration:500, holdLabel:"Ask agent",
+    canHold:()=>state.enabled && state.bridgeConnected && !suggestionPending && hasSuggestionContext(),
+    onHold:async()=>{
+      suggestionPending=true; suggestButton.setAttribute("aria-busy","true");
+      try { if (!await startVisualRequest()) showToast("Could not request suggestions. Check the connection and try again."); }
+      finally { suggestionPending=false; suggestButton.setAttribute("aria-busy","false"); }
+    },
+    onClick:()=>showToast(!state.bridgeConnected ? "Reconnect your agent first." : !hasSuggestionContext() ? "Select or annotate something first." : "Hold Suggest to ask your agent for suggestions."),
   });
   grip.addEventListener("pointermove", (event) => {
     if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
+    if(event.clientX===drag.x && event.clientY===drag.y)return;
+    drag.moved=true;
     const left = Math.max(4, Math.min(window.innerWidth - toolbar.offsetWidth - 4, event.clientX - drag.dx));
     const top = Math.max(4, Math.min(window.innerHeight - toolbar.offsetHeight - 4, event.clientY - drag.dy));
     toolbar.style.left = left + "px";
@@ -2936,15 +3493,9 @@
     positionPanel(cssPanel);
     positionPanel(colorPanel);
     positionPanel(shapePanel);
+    positionPanel(selectPanel);
     inkCache.clear();
     render();
-  });
-  grip.addEventListener("pointerup", (event) => {
-    if (!drag) return;
-    drag = null;
-    if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
-    const rect = toolbar.getBoundingClientRect();
-    void chrome.storage.local.set({ [STORAGE_POSITION]: { left: rect.left, top: rect.top } });
   });
 
   function makePanelMovable(panel, handle) {
@@ -3015,9 +3566,11 @@
   }
 
   function clearViewportBoundState({ preserveSelection = false } = {}) {
-    selectedRulerId = null;
+    clearSelectionHover();
+    selectedAnnotationIds.clear();
     setColorPanel(false);
     setShapePanel(false);
+    setSelectPanel(false);
     state.pendingSelectionInvalidation = false;
     inkCache.clear();
     state.previewView = "preview";
@@ -3160,27 +3713,25 @@
     state.diagnosticsEnabled = false;
     state.diagnostics = [];
     diagnosticsButton.setAttribute("aria-pressed", "false");
-    diagnosticsButton.title = "Share sanitized page errors for this session";
+    diagnosticsButton.title = "Hold to share sanitized page errors for this session; release early to cancel";
+    diagnosticsButton.setAttribute("aria-label",diagnosticsButton.title);
     if (wasEnabled) state.sequence += 1;
     if (wasEnabled && message) showToast(message);
     return wasEnabled;
   }
 
-  function toggleDiagnostics() {
+  function toggleDiagnostics(allowEnable = false) {
     if (state.diagnosticsEnabled) {
       stopDiagnostics();
       schedulePublish();
       return;
     }
-    const allowed = window.confirm(
-      "Share bounded, sanitized page errors with this local Vibink session? "
-      + "Do not enable this on pages containing sensitive information.",
-    );
-    if (!allowed) return;
+    if (!allowEnable || !state.enabled) return;
     state.diagnostics = [];
     state.diagnosticsEnabled = true;
     diagnosticsButton.setAttribute("aria-pressed", "true");
-    diagnosticsButton.title = "Stop sharing diagnostics";
+    diagnosticsButton.title = "Stop sharing page errors";
+    diagnosticsButton.setAttribute("aria-label",diagnosticsButton.title);
     state.sequence += 1;
     showToast("Diagnostics sharing is on for this Vibink session.");
     schedulePublish();
@@ -3407,10 +3958,12 @@
       pendingViewportInvalidation = false;
       resizeCanvas();
       updateToolUi();
+      await walkthrough?.start();
       schedulePublish();
       void pollFeedback();
-      showToast("Vibink is live.");
+      showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Vibink is live.");
     } else {
+      cancelEraserHold(); resetEraserMeter();
       walkthrough?.stop();
       clearTimeout(feedbackPollTimer);
       stopDiagnostics("");
@@ -3566,24 +4119,42 @@
   };
   window.addEventListener("hashchange", handleNavigationChange, { passive: true });
   window.addEventListener("popstate", handleNavigationChange, { passive: true });
+  window.addEventListener("keyup", event => {
+    if (!event.isTrusted || event.key !== "Shift") return;
+    shiftSelectionActive = false; syncCanvasHitTesting();
+  }, true);
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || !state.enabled) return;
+    if (event.key === "Shift") {
+      shiftSelectionActive = !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event);
+      syncCanvasHitTesting();
+    }
     if (event.key === "Escape" && !shapePanel.hidden) {
       event.preventDefault(); event.stopImmediatePropagation();
       setShapePanel(false); shapeButton.focus(); return;
+    }
+    if (event.key === "Escape" && !selectPanel.hidden) {
+      event.preventDefault(); event.stopImmediatePropagation(); setSelectPanel(false);selectButton.focus();return;
     }
     if (event.key === "Escape" && !colorPanel.hidden) {
       event.preventDefault(); event.stopImmediatePropagation();
       setColorPanel(false); colorButton.focus(); return;
     }
-    if (event.key === "Escape" && !textEditor.hidden) closeTextEditor(false);
+    if (event.key === "Escape" && !textEditor.hidden) { closeTextEditor(false); event.preventDefault(); return; }
     if (event.key === "Escape" && textEditor.hidden) {
-      selectedRulerId = null;
-      cancelActivePointerGesture("hand");
+      if (eventTargetsEditableControl(event)) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (state.draft || drawingPointerId !== null) { cancelActivePointerGesture(); return; }
+      if (selectedAnnotationIds.size || state.selectedTarget || state.areaSelection) {
+        selectedAnnotationIds.clear(); clearSelectionHover(); cancelCssDraft();
+        state.selectedElement=null; state.selectedTarget=null; state.areaSelection=null; selectionTracker.clear();
+        state.sequence++; render(); void publishState(true); return;
+      }
+      cancelActivePointerGesture("hand"); return;
     }
     if (eventTargetsEditableControl(event)) return;
-    if (selectedRulerId && ["Delete", "Backspace"].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault(); event.stopImmediatePropagation(); deleteSelectedRuler(); return;
+    if (selectedAnnotationIds.size && ["Delete", "Backspace"].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault(); event.stopImmediatePropagation(); deleteSelectedAnnotation(); return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       if (event.shiftKey) {
@@ -3616,7 +4187,7 @@
     selectOverlayTool(tool);
   }, true);
 
-  walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, shadow, send, pageState, publishState,
+  walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, iconSvg,
     clearMarks: () => { state.contextRevision++; state.sequence++; clearViewportBoundState(); state.request = null; render(); }, selectTool: selectOverlayTool, showToast, isEditable: eventTargetsEditableControl });
 
   globalThis.__VIBINK__ = {

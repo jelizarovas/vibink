@@ -18,6 +18,6 @@ test("offline recovery is explicit and refuses to bypass a reachable bridge", as
   assert.match(background, /hasStoredSession: Boolean\(await getBridgeSession\(\)\)/);
 
   assert.match(popup, /window\.confirm\(/);
-  assert.match(popup, /cannot confirm server revocation/);
+  assert.match(popup, /The bridge is offline, so its session cannot be revoked/);
   assert.match(popup, /type: "VIBINK_FORGET_OFFLINE_SESSION"/);
 });

@@ -52,7 +52,11 @@ test("review progress only reflects supplied acknowledgement and renders target 
 test("compare is unavailable without a preview, ignores synthetic input, and only calls the requested view", async () => {
   const views = [];
   const { controls, click } = setup({ onViewChange: (view, context) => views.push([view, context.requestId]) });
+  assert.equal(controls.element.find("original").parent.hidden, true);
+  assert.equal(controls.element.find("keep").parent.hidden, true);
   controls.update({ request, connectionState: "ready" });
+  assert.equal(controls.element.find("original").parent.hidden, false);
+  assert.equal(controls.element.find("keep").parent.hidden, false);
   click("original");
   assert.equal(views.length, 0);
   controls.update({ previewAvailable: true });
@@ -75,8 +79,8 @@ test("review intent remains a bounded request, blocks duplicates, and does not a
   await settle();
   click("revert");
   assert.deepEqual(intents, [{ requestId: request.requestId, action: "revert" }]);
-  assert.match(controls.element.contents(), /Source revert requested. Waiting for Codex/);
-  assert.doesNotMatch(controls.element.contents(), /Codex marked complete/);
+  assert.match(controls.element.contents(), /Source revert requested. Waiting for your agent/);
+  assert.doesNotMatch(controls.element.contents(), /Agent marked complete/);
   controls.update({ pendingIntent: null });
   assert.equal(controls.element.find("keep").disabled, false);
 });

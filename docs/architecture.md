@@ -72,7 +72,7 @@ Codex explicitly reads state through local STDIO MCP
         +----> Codex may edit source through normal workspace tools
 ```
 
-Capture and diagnostics branch from this flow only after explicit consent. Clicking the capture control is the complete consent gesture for one current-visible-tab frame; no second prompt is expected. Diagnostics uses its own session opt-in. Neither is collected merely because Vibink is enabled.
+successful toolbar activation starts a Share view session, allowing the paired agent to request fresh visible-tab frames. Toolbar shutdown revokes it; reopening the toolbar starts a new sharing session. No separate sharing toggle is offered. Share view replaces the separate Capture toolbar button; the internal capture transport remains available for fresh views and recording. GIF recording and diagnostics require separate explicit actions.
 
 ## Trust boundaries
 

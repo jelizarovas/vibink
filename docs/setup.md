@@ -65,7 +65,7 @@ Do not pass only the new ID: replacement intentionally rewrites Vibink's allowli
 
 `-AllowLan` is an explicit security choice. Use it only on the development host that must accept a browser outlet over a trusted private network. Never port-forward the bridge or allow Node on a Public Windows Firewall profile.
 
-After registration, restart Codex, open the target source repository, create a fresh task, and confirm `vibink` appears in `/mcp`. Ask the task to **Connect Vibink**; the MCP instructions make Codex call `vibink_connection_info` and report that task's exact endpoint and current six-digit PIN.
+After registration, restart Codex, open the target source repository, create a fresh task, and confirm `vibink` appears in `/mcp`. Ask the task to **Connect Vibink**; the MCP instructions make Codex call `vibink_connection_info` and return one `connectionString` containing the exact private address, port and current PIN.
 
 Multiple open Codex tasks each start their own private bridge. The first normally uses port `59645`; later tasks choose a private fallback port and report it through `vibink_connection_info`. Always use the address reported by the intended task rather than guessing or scanning ports.
 
@@ -73,11 +73,11 @@ Multiple open Codex tasks each start their own private bridge. The first normall
 
 1. Open Codex in the source repository you intend to change and start a fresh task.
 2. Start the development server yourself, or explicitly ask Codex to start it, keep its terminal attached, monitor its output, and report the URL after readiness. The target repository's instructions still control whether Codex may run that server.
-3. Say **Connect Vibink**. Codex reports the exact local bridge endpoint and current six-digit PIN.
+3. Say **Connect Vibink**. Codex provides one copyable connection string, `http://IP:port?pin=PIN`. Paste it into Vibink, not the browser address bar.
 4. Open the page you want to discuss. Codex may open the URL when browser control is available and you authorize it.
 5. Click the Vibink extension action. This is the required temporary `activeTab` access gesture; there is no safe URL flag that silently starts the extension.
-6. On first use or after disconnecting, confirm the bridge endpoint in the connection card, enter the PIN from Codex, and choose **Connect** explicitly. On the same computer, **Find local Codex tasks** lets you choose the label reported by Codex before connecting.
-7. After pairing, clicking Vibink while the toolbar is idle opens it directly. When the toolbar is already open on the current tab, the icon opens the management card; choose **Hide Vibink toolbar** to stay paired or **Disconnect from this task** to revoke the session.
+6. On first use or after disconnecting, paste the complete string into **Connection string** and choose **Connect**. There is no task picker or separate PIN field in Vibink 2.3.0.
+7. After pairing, clicking Vibink while the toolbar is idle opens it directly. When the toolbar is already open on the current tab, the icon opens the management card; choose **Hide toolbar** to stay paired or **Disconnect** to revoke the session.
 8. Use the compact vertical labelled toolbar. Select taps one component and drag-selects an area; a second tap on the same component or inside the active area deselects without removing ink. Pen, Highlight, Arrow, Shape, Text, Ruler, and Eraser remain separate tools. Shape activates on the first click; click it again to choose Rectangle, Rounded rectangle, or Circle. On a mouse laptop the toolbar stays dense; Surface Hub / touch-only screens keep the larger targets.
 9. Let Codex inspect Vibink state. Review and authorize source changes using the normal Codex workflow.
 10. Refresh and review. Codex may publish colored assistant marks or one adjustable visual proposal. Proposal approval confirms visual direction only. When Codex asks **Is this good enough?**, choose **Needs tweaks** to keep selection/ink or **Looks good** to clear the current user context while staying paired.
@@ -90,21 +90,22 @@ Vibink activation is not capture or diagnostics consent. Clicking the capture co
 
 Codex may send a brief question, status, warning, or suggestion through `vibink_send_message`. Messages are limited to 500 characters and are delivered only to the authenticated active browser session.
 
-Codex can use `vibink_draw` for safe-palette pen, highlighter, arrow, circle/shape, ruler, and text callouts. These assistant marks are a separate layer: normal assistant replace/clear operations do not remove user ink. `vibink_publish_proposal` creates one five-minute translucent draft rectangle. The owner can drag, resize, relabel, approve, or reject it; no host DOM or source is changed. Info shows messages, proposal status, and the completion question without permanently covering the page.
+Codex can use `vibink_draw` for safe-palette pen, highlighter, arrow, circle/shape, ruler, and text callouts. These assistant marks are a separate layer: normal assistant replace/clear operations do not remove user ink. `vibink_publish_proposal` creates one five-minute translucent draft rectangle. The owner can drag, resize, relabel, approve, or reject it; no host DOM or source is changed. The notification logo opens actual agent feedback, proposal status and review actions when available. There is no standalone Info panel.
 
 Vibink keeps sanitized route, viewport, component/area selection, an `editFocus` summary (selector, class hints including test ids, parent path, CSS deltas), stylus/drawing flags, user ink, and bounded draft metadata warm in the intended task's bridge. Selection updates publish immediately; CSS slider deltas follow after a short debounce; the heartbeat keeps readiness fresh. Codex still has to call `vibink_get_state` or `vibink_wait_for_update`. When `editFocus` names a component or CSS draft, the task should search those class hints first. This mechanism never captures page pixels.
 
 ### Input and draft controls
 
-- Finger input reaches the page except while the pen tip is down. After a pen is detected, the stylus keeps its own tool so Interact can stay on mouse; use **Stylus** to turn that split off. Compatibility mouse events that follow a pen are ignored for 900ms.
+- Finger input reaches the page except while the pen tip is down. After a pen is detected, the stylus keeps its own tool so Interact can stay on mouse; click Select again (or hold it) and use **Separate pen tool** to turn that split off. Compatibility mouse events that follow a pen are ignored for 900ms.
 - Keyboard: V Select, H Interact, P Pen, Shift+P Highlight, E Eraser, plus A/S/O/T/R for the other tools. Ctrl+Z undoes ink and Ctrl+Shift+Z or Ctrl+Y redoes it, including while Interact is selected, unless a page field is focused.
 - On compatible pens, holding the barrel button temporarily enters Select; a tip tap selects one component and a tip drag creates the marquee. Releasing restores the earlier tool. Mouse context menus are not intercepted.
 - A recognized inverted/eraser end temporarily erases only user Vibink annotations. Use the labelled Eraser tool when hardware/browser eraser signals are unavailable.
-- Ruler uses adaptive CSS-pixel tick spacing (at least 16 px, at most 40 intervals), a readable viewport-clamped label, `rem` from the root font, and `em` from the selected component font when available. In Select or Ruler, click a ruler line or its label, then use Delete/Backspace or the toolbar Delete action. Labels support Tab and Enter/Space selection. Eraser and undo still work. Measurements are not physical DPI.
-- Toolbar icons are 24×24 CSS pixels, with at least 44 px button height and larger touch targets. Internal buttons are square; outer buttons conform only where they meet the rounded toolbar corners. Buttons meet their group edges, with content padding and keyboard focus indicators inside. The title bar has three aligned icons without visible labels; tooltips and accessible descriptions retain their meanings. Connection and unread badges never change icon placement. Color toggles a palette with swatches and custom hex entry; Escape or its close button dismisses it.
-- CSS opens a movable, touch-friendly, reversible preview for bounded padding, margin, radius, border, color, and gap values. Reset/Cancel restores properties Vibink still owns. Slider changes stream sanitized deltas into warm context; Send proposal marks the draft submitted. Neither grants code-change authority.
+- Ruler uses adaptive CSS-pixel tick spacing (at least 16 px, at most 40 intervals), a readable viewport-clamped label, `rem` from the root font, and `em` from the selected component font when available. In Select or Ruler, click a ruler line or its label, then use Delete/Backspace. Labels support Tab and Enter/Space selection. Measurements are not physical DPI.
+- Select can also select your ink, arrows, shapes and text. A dashed outline marks the selected annotation; Delete/Backspace removes it and Ctrl+Z restores it. Typing in fields is unaffected. Eraser removes marks you point at. Hold Eraser or click it again while selected to clear all annotations. Page elements and agent overlays are not deleted by this shortcut.
+- Toolbar icons are 24×24 CSS pixels, with at least 44 px button height and larger touch targets. Internal buttons are square; outer buttons conform only where they meet the rounded toolbar corners. Buttons meet their group edges, with content padding and keyboard focus indicators inside. The title bar contains the Vibink logo and Hide. The logo is 36×36 CSS pixels. Drag it to move the toolbar immediately; its dots show connection and unread feedback. Tooltips and accessible descriptions retain their meanings. Connection and unread badges never change icon placement. Each drawing icon shows its saved color in a small bottom-right dot, including when inactive. Color toggles a palette with swatches and custom hex entry; Escape or its close button dismisses it.
+- CSS opens a movable, touch-friendly, reversible preview for bounded padding, margin, radius, border, color, and gap values. Reset/Cancel restores properties Vibink still owns. Slider changes stream sanitized deltas into warm context; Send to agent marks the draft submitted. Neither grants code-change authority.
 - Write has been removed from the offered tools and keyboard shortcuts; Text still adds an ordinary annotation.
-- Errors is a separate session opt-in for page errors, failed resource tags, and unhandled promise rejections exposed to the injected listener. It retains at most 30 redacted messages, 260 characters each. It does not collect general console logs, request bodies, or historical DevTools output.
+- Hold Errors for half a second to share errors for this session; its progress ring and Share errors label show the pending action. Release early, move away, or press Escape to cancel. Tap Errors while enabled to stop. This is a separate session opt-in for page errors, failed resource tags, and unhandled promise rejections exposed to the injected listener. It retains at most 30 redacted messages, 260 characters each. It does not collect general console logs, request bodies, or historical DevTools output.
 
 Toolbar pointer activation avoids focus changes and bubble-phase page events, preserving most application menus. Browser-native selects and applications that dismiss menus from document capture-phase listeners may still close before the isolated toolbar receives the event; Vibink does not bypass browser event security.
 
@@ -131,13 +132,13 @@ The development PC runs Codex, the source checkout, and the Vibink Bridge. The S
 
 1. Put the development PC and Surface Hub on the same trusted private network.
 2. Start a fresh native Codex Voice task in the source project you want to change and confirm `vibink` in `/mcp`.
-3. Ask Codex for the exact LAN bridge endpoint and current six-digit PIN.
+3. Ask Codex for the connection string for the exact LAN endpoint.
 4. If Windows Firewall prompts for Node, allow only the **Private networks** profile.
 5. On the Surface Hub, open the web application you want to work on.
-6. Click Vibink. In the primary connection card, confirm the reported endpoint, enter the PIN from Codex, and choose **Connect** explicitly.
+6. Click Vibink, paste the complete LAN connection string, and choose **Connect**.
 7. Use a finger to operate and scroll the page while a pen annotates or selects. Leave Interact selected for mouse and touch; the pen keeps its own tool after it is detected. Supported barrel/eraser signals temporarily switch pen behavior without changing the mouse tool.
 8. Request screenshots or diagnostics only as one-off, visible actions when the structured selection and annotations are insufficient.
-9. **Looks good** clears task-specific user marks/selection but stays paired. When the task should lose access entirely, click Vibink and choose **Disconnect from this task**. The toolbar X only hides and is not Disconnect.
+9. **Looks good** clears task-specific user marks/selection but stays paired. When the task should lose access entirely, click Vibink and choose **Disconnect**. The toolbar X only hides and is not Disconnect.
 
 Use the PC's numeric private IPv4 address, not `localhost`, from the Surface Hub. Use the exact port and current PIN reported by the intended Codex task.
 
@@ -171,13 +172,13 @@ For an authorized workflow publication, the package job records the exact tagged
 ## Troubleshooting
 
 - **`vibink` is absent from `/mcp`:** inspect the global MCP registration, rerun `scripts\register-global-mcp.ps1` only when replacement is intended, restart Codex, and start a fresh task in the target repository.
-- **The old task exited before Disconnect:** if the bridge is truly unreachable, use the popup's explicit **Reset offline connection** action. It clears only the browser credential and local overlay; server revocation cannot be confirmed, so the old task must be stopped or allowed to expire before its session can be considered gone.
+- **The old chat exited before Disconnect:** copy the popup's recovery prompt, obtain a fresh connection string, paste it and press **Connect**. Vibink 2.3.0 rechecks the old bridge and asks before clearing an unreachable connection. That clears only the browser credential and local overlay; the old server session remains until its bridge stops or the session expires.
 - **Saving a learning says the brain is busy:** wait for the active save to finish. If a crashed process left the lock behind, stop every Vibink bridge first, then remove only `<Vibink repository>\brain\.vibink-write.lock` and retry; never remove an active lock.
 - **The action says the page is unsupported:** switch from a Chrome-protected page, PDF viewer, or store page to a normal HTTP/HTTPS tab.
-- **The icon shows `!`:** click it to open recovery. Confirm the displayed bridge address matches the endpoint from the intended Codex task, then retry or use the explicit offline reset only when that bridge is truly gone.
+- **The icon shows `!`:** click it to open recovery, copy the prompt to your agent, then paste its current connection string and press **Connect**.
 - **The Hub cannot reach the bridge:** use the exact numeric private IP and reported port, confirm both devices are on the same private network, and allow Node on the Private firewall profile only.
 - **The popup says the Codex task is using an older bridge:** replacing or reloading the extension does not restart an already-open task's bridge process. Start a fresh Codex task, ask it to **Connect Vibink**, and use that task's newly reported address and PIN.
-- **Pairing fails:** ask Codex for a fresh connection code, enter the current six-digit PIN before it expires, and verify that the popup address exactly matches that task's reported port.
+- **Pairing fails:** ask Codex for a fresh connection string and paste the complete value before its PIN expires.
 - **The overlay cannot control the page:** switch back to Interact mode, then reload and click Vibink again if the page navigated.
 - **No diagnostics appear:** diagnostics are off by default; explicitly consent for this session, and remember that only bounded sanitized categories are eligible.
 - **Capture was discarded:** return to the intended visible tab and press Capture again without switching tabs or changing page context during the one-frame capture.
@@ -186,3 +187,31 @@ For an authorized workflow publication, the package job records the exact tagged
 ## Walkthrough issue intake
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+
+## Preview the UI without bundling
+
+Run `npm run dev`, then open [the local preview](http://127.0.0.1:4174/). `npm run dev:popup` remains an alias. The server binds only to loopback, serves allowlisted source files, and refreshes open previews after edits. Stop it with Ctrl+C.
+
+- **[Popup](http://127.0.0.1:4174/popup):** individual state tabs or All states, with Reset per card. Error states automatically exercise the real popup using synthetic connection input.
+- **[Toolbar](http://127.0.0.1:4174/toolbar):** real extension toolbar on a sample workspace. Compare Ready, Pen, Select, Stylus options, Suggest ready, CSS preview, Errors on, Shape options, Colors, Agent feedback and Bridge offline. Draw, select, drag the toolbar and open its panels. Reset restores each fixture. Chrome transport and storage are mocked in memory: no bridge requests, permissions, screenshots, recordings or saved evidence. Recording reports that it needs the installed extension. Walkthrough sharing can be explored but remains simulated.
+- **[Launch website](http://127.0.0.1:4174/website):** actual `docs/` page with available-space, desktop, tablet and mobile views, or All sizes. Fixed viewports scale visually to fit their cards; **Open full page** gives an unscaled view. Copy actions and external download/documentation links remain real. Website release text still describes the published extension.
+
+The routes are development tooling only and are not copied into the extension package or public website. Toolbar presets cover common UI states, not end-to-end Chrome/MCP verification.
+
+Click **Connect Vibink to this chat** to copy an agent prompt containing this browser's extension ID. The same row offers a fresh connection when the bridge is offline or a PIN expires. Paste the prompt into your coding agent, then paste its connection string into Vibink and press **Connect**. The logo dot identifies connection status through its tooltip and accessible name; the version tooltip identifies build provenance. The header X closes only the popup. **Disconnect** revokes the authenticated browser session. Connect rechecks an old offline connection and asks before clearing it; the bridge rejects that reset if it has become reachable.
+
+The old task picker listed bridge processes belonging to open Codex chats, not jobs managed by Vibink. Removing that picker does not stop any chat or bridge. To stop a bridge process, use the owning client's MCP controls. Do not stop another chat's process without the owner's instruction.
+
+The connection string is pasted data, not a navigation link. The extension separates its PIN before requesting permission or saving the origin, then sends the PIN in the pairing POST body. It clears the field after pairing or when the popup closes. No PIN is saved in browser preferences.
+
+The toolbar remembers a color for each drawing tool across pages: Pen starts blue, Highlight yellow, Arrow red, Shape purple, Text white and Ruler green. Shape variants share the Shape color. Color sits to the left of Eraser and edits the active drawing tool (or the last drawing tool while using Interact, Select or Eraser). Click Pen, Highlight or Arrow again to open its color palette and thickness slider. Thickness ranges from 1 to 32 CSS pixels and applies to new strokes; defaults are 3 px for Pen and Arrow and 14 px for Highlight. Each tool remembers its own thickness across pages. Only non-sensitive color and thickness preferences are saved.
+
+Clear is part of Eraser in the toolbar: hold Eraser for half a second, or click it again while selected, to clear your annotations. Selection remains intact and Undo restores the cleared marks. Moving away or losing focus cancels a pending hold.
+
+While holding Eraser, its progress ring fills and its label changes to **Erase all**, then returns to **Eraser**. In Select mode, hovering over an annotation adds a faint highlight. Drag the annotation to move it; release to save its position, Escape to cancel, or Undo to restore its previous position.
+
+Selected annotations also have resize handles: corners for shapes, text and pen marks; endpoints for arrows and rulers. Text and circles keep their proportions. Drag a handle or focus it and use the arrow keys (Shift for larger steps). Resize follows the same release, Escape and Undo behavior as moving. Drawing uses the regular mouse arrow; selection and resize handles use a pointing hand.
+
+Hold **Shift** to hover and click annotations from any tool, including Interact and Eraser. Shift-click adds or removes an item from the selection. Drag a selected member in Select mode (or Shift-drag from another tool) to move the group; shared corner handles resize it proportionally. Group moves, resizes and deletion each undo in one step. Clicking empty space with Shift does not draw or erase a mark.
+
+Hold **Suggest** for half a second to request suggestions for the selected component, area or annotations. Early release cancels; no send panel opens. Popup **Settings** controls the `~` recording shortcut. The preference is saved and applies immediately to open toolbars. Select has a dropdown indicator: click it again while selected, or hold it, to open the separate pen toggle. Its hold ring appears after a short delay so normal taps do not flash it. Record area sits in the main two-column action grid. Escape cancels an active gesture first, then clears selection, then returns to Interact on a further press. CSS, Color, Shape and review panels use edge-reaching actions and thin scrollbars.

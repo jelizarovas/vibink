@@ -1,6 +1,6 @@
 (() => {
   if (globalThis.__VIBINK_WALKTHROUGH__) return;
-  function create({ state, toolbar, shadow, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable }) {
+  function create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable, iconSvg }) {
     let session = null, recording = false, gif = null, busy = false, lastCommand = null, pointer = null;
     let startPromise = null, heartbeat = null, keyDown = null, lastPointerAt = 0, invalidation = 0;
     let recordingArea = null;
@@ -8,34 +8,41 @@
       const element = document.createElement("button"); element.type = "button"; element.className = "vb-action";
       element.textContent = label; element.title = title; element.setAttribute("aria-label", title); return element;
     };
-    const shareButton = button("Walkthrough", "Start a walkthrough: share fresh views and save issues locally"); shareButton.dataset.action = "walkthrough";
     const recordButton = button("Record area", "Record selected area as a looping GIF (tap ~ to toggle; hold ~ then release to stop)"); recordButton.dataset.action = "record-area";
-    const shortcutLabel = document.createElement("label"); shortcutLabel.className = "vb-panel-note";
-    const shortcut = document.createElement("input"); shortcut.type = "checkbox"; shortcut.checked = true;
-    shortcutLabel.append(shortcut, document.createTextNode(" Enable ~ recording shortcut (tap or hold)"));
-    const panel = document.createElement("section"); panel.className = "vb-panel"; panel.hidden = true; panel.setAttribute("aria-label", "Walkthrough sharing consent");
-    const copy = document.createElement("p"); copy.className = "vb-panel-copy";
-    copy.textContent = "Share fresh views of this tab with Codex until Stop sharing. Codex can save issue notes, selected context, screenshots and GIFs in private local storage outside your repositories. Nothing is published automatically. Do not share sensitive pages; images cannot be automatically redacted. Voice stays in Codex.";
-    const start = button("Start sharing", "Allow walkthrough visual sharing and private local issue evidence"); start.dataset.walkthrough = "start";
-    const cancel = button("Cancel", "Cancel walkthrough sharing"); cancel.dataset.walkthrough = "cancel";
-    panel.append(copy, shortcutLabel, start, cancel); shadow.append(panel);
+    const shortcutPreference = "vibink.recordingShortcut";
+    let shortcutEnabled = false, preferenceRevision = 0;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !Object.hasOwn(changes, shortcutPreference)) return;
+      preferenceRevision++;
+      shortcutEnabled = changes[shortcutPreference].newValue !== false;
+      if (!shortcutEnabled && keyDown) { keyDown = null; void stopRecording(); }
+    });
+    const loadedRevision = preferenceRevision;
+    void chrome.storage.local.get(shortcutPreference).then(stored => {
+      if (loadedRevision === preferenceRevision) shortcutEnabled = stored[shortcutPreference] !== false;
+    }).catch(() => {});
     const status = document.createElement("p"); status.className = "vb-panel-note"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-    toolbar.append(shareButton, recordButton, status);
+    const controls = toolbar.querySelector(".vb-walkthrough-controls");
+    controls.append(recordButton); toolbar.append(status);
     function refresh() {
-      shareButton.textContent = session ? "Stop sharing" : "Walkthrough";
-      shareButton.setAttribute("aria-pressed", String(Boolean(session)));
-      shareButton.setAttribute("aria-label", session ? "Stop walkthrough visual sharing" : "Start walkthrough visual sharing");
-      recordButton.textContent = recording ? "Stop GIF" : gif ? "Replace GIF" : "Record area";
+      recordButton.innerHTML = iconSvg(recording ? "stopRecording" : gif ? "recordingReady" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : gif ? "GIF ready" : "Record area"}</span>`;
       recordButton.setAttribute("aria-pressed", String(recording));
-      status.textContent = session ? recording ? "Sharing · GIF recording · 10s max" : gif ? "Sharing · GIF ready for next issue" : "Sharing · intake only · ~ tap/hold" : "";
+      recordButton.dataset.ready = String(Boolean(gif) && !recording);
+      const recordLabel = recording ? "Stop GIF recording" : gif ? "Replace selected-area GIF" : "Record selected area as a looping GIF";
+      recordButton.setAttribute("aria-label", recordLabel);
+      recordButton.title = `${recordLabel} (tap ~ to toggle; hold ~ then release to stop)`;
+      const areaRecord = areaActions.querySelector("[data-area-action='record']");
+      areaRecord.innerHTML = iconSvg(recording ? "stopRecording" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : "Record"}</span>`;
+      areaRecord.setAttribute("aria-pressed", String(recording));
+      areaRecord.title = recording ? "Stop GIF recording" : "Record selected area as a looping GIF";
+      areaRecord.setAttribute("aria-label", areaRecord.title);
+      for (const action of ["snapshot", "copy"]) areaActions.querySelector(`[data-area-action='${action}']`).disabled = recording;
+      status.textContent = session && recording ? "Recording GIF (10s max)" : session && gif ? "GIF ready for next issue" : "";
     }
     const recordMessage = (action, extra = {}) => send({ type: "VIBINK_RECORDING", action, pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch, ...extra });
     async function cancelRecording() {
       invalidation++; recording = false; gif = null; keyDown = null; clearInterval(heartbeat); heartbeat = null; refresh();
       await recordMessage("cancel");
-    }
-    async function stopSharing() {
-      session = null; state.sequence++; refresh(); const stopped = publishState(true); await cancelRecording(); await stopped;
     }
     async function stopRecording() {
       if (!recording) return;
@@ -50,7 +57,7 @@
       state.sequence++; refresh(); await publishState(true);
     }
     async function startRecording() {
-      if (!session) { panel.hidden = false; start.focus(); return; }
+      if (!session) { showToast("Reconnect and reopen the toolbar before recording an area."); return; }
       // Selecting the recording control always activates its area-selection or interaction tool.
       if (!state.areaSelection?.rect) { selectTool("select"); showToast("Record area selected: drag an area with Select, then tap or hold ~ again. No whole-page recording was started."); return; }
       selectTool("hand");
@@ -82,19 +89,18 @@
     }
     function toggleRecording() { return recording ? stopRecording() : startRecording(); }
     recordButton.addEventListener("click", (event) => { if (event.isTrusted) void toggleRecording(); });
-    shareButton.addEventListener("click", (event) => {
-      if (!event.isTrusted) return;
-      if (session) { void stopSharing(); return; }
-      panel.hidden = false; panel.style.left = "16px"; panel.style.top = "16px"; start.focus();
-    });
-    start.addEventListener("click", async (event) => {
-      if (!event.isTrusted || !state.enabled) return;
-      session = globalThis.__VIBINK_COMPAT__.randomUuid(); panel.hidden = true; state.sequence++; refresh();
+    async function startSharing() {
+      if (!state.enabled || !state.activationEpoch || session) return;
+      const startedSession = globalThis.__VIBINK_COMPAT__.randomUuid();
+      session = startedSession; state.sequence++; refresh();
       const result = await publishState(true);
-      if (!result.ok) { session = null; refresh(); showToast("Sharing could not start. Reconnect and retry."); }
-    });
-    cancel.addEventListener("click", () => { panel.hidden = true; shareButton.focus(); });
-    panel.addEventListener("keydown", (event) => { if (event.key === "Escape") { panel.hidden = true; shareButton.focus(); event.stopPropagation(); } });
+      // A late reply must never restart sharing after toolbar shutdown.
+      if (session !== startedSession) return;
+      if (!result.ok) {
+        session = null; state.sequence++; refresh();
+        showToast("Sharing could not start. Reconnect and reopen the toolbar.");
+      }
+    }
     window.addEventListener("pointermove", (event) => {
       if (!event.isTrusted) return;
       pointer = { x: event.clientX / innerWidth, y: event.clientY / innerHeight };
@@ -102,7 +108,7 @@
     }, { capture: true, passive: true });
     document.addEventListener("pointerleave", () => { pointer = null; });
     window.addEventListener("keydown", (event) => {
-      if (!event.isTrusted || !state.enabled || !session || !shortcut.checked || event.defaultPrevented || event.isComposing
+      if (!event.isTrusted || !state.enabled || !session || !shortcutEnabled || event.defaultPrevented || event.isComposing
         || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !["~", "`"].includes(event.key) || isEditable(event)) return;
       event.preventDefault(); event.stopPropagation();
       if (keyDown) return;
@@ -142,7 +148,9 @@
           if (gif && gif.area !== JSON.stringify(state.areaSelection?.rect)) {
             await post({ error: "The GIF belongs to the previous selected area. Restore that area or replace the GIF before saving this issue." }); return;
           }
-          toolbar.style.visibility = "hidden";
+          toolbar.style.visibility = "hidden"; areaActions.style.visibility = "hidden";
+          if (selectionHover) selectionHover.style.visibility = "hidden";
+          if (resizeHandles) resizeHandles.style.visibility = "hidden";
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const captured = await send({ type: "VIBINK_CAPTURE", pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch });
           if (!captured.ok) { await post({ error: captured.error || "Capture failed." }); return; }
@@ -151,14 +159,16 @@
           if (result.ok) lastCommand = command.id;
           else showToast(result.error || "Issue capture was not accepted; marks were kept.");
         }
-      } finally { toolbar.style.visibility = ""; busy = false; }
+      } finally { toolbar.style.visibility = ""; areaActions.style.visibility = ""; if (selectionHover) selectionHover.style.visibility = ""; if (resizeHandles) resizeHandles.style.visibility = ""; busy = false; }
     }
     refresh();
     return {
       summary: () => session ? { id: session, recording, hasRecording: Boolean(gif) } : null,
       handleCommand,
+      toggleRecording,
+      start: startSharing,
       invalidate() { if (recording || gif) showToast("Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
-      stop() { session = null; panel.hidden = true; void cancelRecording(); refresh(); },
+      stop() { session = null; void cancelRecording(); refresh(); },
     };
   }
   globalThis.__VIBINK_WALKTHROUGH__ = { create };

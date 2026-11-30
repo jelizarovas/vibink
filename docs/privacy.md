@@ -24,7 +24,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 | CSS draft proposal | Owner explicitly sends a local preview | Bounded property deltas in current session | Paired task only; no source mutation |
 | Live CSS draft | Owner adjusts the CSS panel | Same bounded deltas, previewing until Send | Paired task only; no source mutation |
 | Legacy handwriting metadata | Older compatible extension only; Write is retired from the current extension | Target, mode, status, and stroke count only | Local bridge; transcription text excluded |
-| Screenshot | Capture click, or owner-enabled Walkthrough | One-shot capture expires; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
+| Screenshot | Toolbar-open Share view or area Snapshot/Copy | One-shot capture expires; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
 | Diagnostics | Separate diagnostics opt-in | Bounded current session | Codex only when explicitly retrieved |
 | Pairing/session credentials | During an active local session | Session-scoped memory only | Extension and local bridge |
 | Extension preferences | When the user changes settings | `chrome.storage.local` | This browser profile only |
@@ -44,7 +44,7 @@ Every feedback path requires the authenticated active browser session and exact 
 
 ## Consent is specific
 
-Clicking Vibink consents only to temporary overlay injection on the active tab. It is not consent to capture pixels or collect diagnostics.
+Opening the toolbar enables on-demand view sharing with the paired agent. Sharing follows toolbar visibility; closing or hiding the toolbar ends sharing, and reopening it resumes sharing. Opening the toolbar does not start GIF recording or enable diagnostics.
 
 Screenshot consent is the visible capture-control click itself; Vibink does not show or claim a second prompt. It captures one current visible tab frame, and that click must never enable continuing background capture.
 
@@ -115,4 +115,4 @@ Any proposal for cloud sync, shared remote sessions, telemetry, automatic or pag
 
 ## Walkthrough issue intake
 
-Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). Recording issue evidence still requires an explicit record-issue action, separately from on-demand viewing, one-shot Capture and repository brain learnings.

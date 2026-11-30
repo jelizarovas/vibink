@@ -32,7 +32,7 @@ test("extension uses the approved Vibink mark and exact Chrome icon set", async 
 
   assert.deepEqual(manifest.icons, expectedIconPaths);
   assert.deepEqual(manifest.action?.default_icon, expectedIconPaths);
-  assert.match(popupSource, /<img\s+src="vibink-mark\.svg"\s+width="40"\s+height="40"\s+alt="">/);
+  assert.match(popupSource, /<img\s+src="vibink-mark\.svg"\s+width="32"\s+height="32"\s+alt="">/);
   assert.match(contentSource, /chrome\.runtime\.getURL\("vibink-mark\.svg"\)/);
   assert.match(contentSource, /class='vb-logo'[^>]*alt=''/);
   assert.deepEqual(manifest.web_accessible_resources, [{

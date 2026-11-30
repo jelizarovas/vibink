@@ -1,12 +1,14 @@
 {
   "name": "vibink",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
+    "dev": "node scripts/popup-preview.mjs",
+    "dev:popup": "node scripts/popup-preview.mjs",
     "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
     "setup:mcp": "powershell.exe -NoProfile -File scripts/register-global-mcp.ps1",
