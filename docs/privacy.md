@@ -10,7 +10,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 - No durable storage of page-derived data outside the explicit walkthrough issue-evidence exception described below. Diagnostics and voice are never saved; structured form values are never read. Images still require an owner sensitivity check.
 - No automatic persistence of page state, captures, voice or transcripts, selections, annotations, or diagnostics into the repository brain.
 - No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context.
-- Clicking the capture control is explicit consent for one current-visible-tab screenshot; there is no second prompt. Diagnostics requires a separate session opt-in.
+- Opening the toolbar enables on-demand current-visible-tab sharing; hiding it stops sharing. Area recording and diagnostics require separate actions.
 - Durable brain entries are limited to append-only, owner-confirmed, non-PII reusable learnings in the installed Vibink repository; Vibink never chooses an arbitrary target repository.
 
 ## What Vibink handles
@@ -20,6 +20,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 | Route and viewport | While Vibink is active | Current in-memory session | Local bridge; Codex only when explicitly read |
 | Drawings and shapes | When the user creates them | Current in-memory session | Local bridge; Codex only when explicitly read |
 | Selected target metadata | When the user selects a target | Bounded, sanitized in-memory session | Local bridge; Codex only when explicitly read |
+| Selected copy and alternatives | Owner selects text and clicks Suggest; agent supplies alternatives | Session memory; alternatives expire after two minutes | Paired agent/browser only; no source mutation from previewing |
 | Area selection | Select drag/marquee | Bounded normalized geometry and at most 12 minimal candidates | Local bridge; Codex only when explicitly read |
 | CSS draft proposal | Owner explicitly sends a local preview | Bounded property deltas in current session | Paired task only; no source mutation |
 | Live CSS draft | Owner adjusts the CSS panel | Same bounded deltas, previewing until Send | Paired task only; no source mutation |
@@ -45,8 +46,6 @@ Every feedback path requires the authenticated active browser session and exact 
 ## Consent is specific
 
 Opening the toolbar enables on-demand view sharing with the paired agent. Sharing follows toolbar visibility; closing or hiding the toolbar ends sharing, and reopening it resumes sharing. Opening the toolbar does not start GIF recording or enable diagnostics.
-
-Screenshot consent is the visible capture-control click itself; Vibink does not show or claim a second prompt. It captures one current visible tab frame, and that click must never enable continuing background capture.
 
 Diagnostics consent must be visible and session-bounded. Vibink may summarize sanitized warnings/errors, route/viewport state, and selected element geometry. It must not collect full console history, network bodies, cookies, storage, headers, form values, or cross-tab activity.
 

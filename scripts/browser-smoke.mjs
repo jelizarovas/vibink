@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runWalkthroughChecks } from "./walkthrough-browser-checks.mjs";
+import { runCopyChecks } from "./copy-browser-checks.mjs";
 import { runToolbarChecks } from "./toolbar-browser-checks.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,7 +151,7 @@ async function existingChromium() {
 }
 
 try {
-  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"]) await access(join(project, "extension", name));
+  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"]) await access(join(project, "extension", name));
   const fixture = await readFile(join(project, "tests", "browser-smoke", "fixture.html"));
   server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": request.url === "/favicon.ico" ? "image/x-icon" : "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -231,6 +232,10 @@ try {
     if (!tab) throw new Error("Fixture tab not found for zoom check.");
     await chrome.tabs.setZoom(tab.id, factor);
   }, { url: page.url(), factor });
+  await runCopyChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode });
+  await page.reload();
+  assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+  await eventually(snapshot, state => state.browser.enabled && state.browser.target === null, "fresh fixture after copy checks");
   await runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate: () => message({ type: "VIBINK_TOGGLE_ACTIVE" }) });
   await page.reload();
   assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);

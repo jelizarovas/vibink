@@ -18,7 +18,7 @@ function gestureHarness() {
     tool: "eraser", annotations: [], diagnostics: [], captureDataUrl: null,
     draft: { type: "eraser", changed: false },
   };
-  const context = vm.createContext({
+  const context = vm.createContext({ copyPreview:null,
     state, handlers, publishes: 0,
     window: { innerWidth: 1000, innerHeight: 800, addEventListener: (name, fn) => { handlers[name] = fn; } },
     location: { origin: "https://example.test" },
@@ -82,7 +82,7 @@ test("cancelling a selection publishes idle state without committing the selecti
 test("transient failures preserve connection status and stale completions cannot override newer results", () => {
   const state = { bridgeConnected: true, diagnosticsEnabled: false };
   const notices = [];
-  const context = vm.createContext({
+  const context = vm.createContext({ copyPreview:null,
     state, bridgeDot: { dataset: {}, setAttribute() {} }, statusText: {},
     updateReviewControls() {},
     DISCONNECTED_STATUS: "disconnected", normalStatus: () => "connected",
@@ -109,7 +109,7 @@ test("transient failures preserve connection status and stale completions cannot
 test("feedback changes do not replay an unchanged message toast", () => {
   const notices = [];
   const state = { pageInstanceId: "page", activationEpoch: 1, contextRevision: 1, assistantMessage: "Ready" };
-  const context = vm.createContext({
+  const context = vm.createContext({ copyPreview:null,
     state, lastAppliedCompletionId: "", MAX_ANNOTATIONS: 20, MAX_ASSISTANT_OVERLAYS: 4,
     safeRoute: () => "/", normalizeCompletionRequest: () => null,
     normalizeAssistantProposal: () => null, serializableAnnotation: (value) => value,

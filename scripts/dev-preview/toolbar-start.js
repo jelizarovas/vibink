@@ -2,6 +2,10 @@ async function startPreview() {
   await globalThis.__VIBINK__.toggle();
   const click = selector => previewShadow.querySelector(selector).click();
   if (previewState === 'select') click('[data-tool="select"]');
+  if (['copy','copy-wait'].includes(previewState)) {
+    document.querySelector('#notice').textContent='Dev fixture · sample copy alternatives, no agent connected';
+    await globalThis.__VIBINK_PREVIEW__?.requestCopy(document.querySelector('#sample-card h2'));
+  }
   if (previewState === 'stylus') { click('[data-tool="select"]'); click('[data-tool="select"]'); click('[data-action="stylus"]'); }
   if (['css','suggest'].includes(previewState)) {
     const rect=document.querySelector('#sample-action').getBoundingClientRect();

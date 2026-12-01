@@ -815,7 +815,7 @@ async function toggleTab(tab = null) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
-      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"],
+      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"],
     });
     response = await chrome.tabs.sendMessage(target.id, { type: "VIBINK_TOGGLE" });
   }

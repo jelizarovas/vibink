@@ -28,7 +28,7 @@ function harness() {
     selectedTarget: { selector: "#a" }, requestPreviewDraft: null, previewView: "preview",
     assistantAnnotations: [], assistantOverlays: [], assistantMessage: "", feedbackRevision: 0 };
   const no = () => {};
-  const context = vm.createContext({ state, Element, CSS_STYLE_PROPERTIES: properties, clearTimeout,
+  const context = vm.createContext({ copyPreview:null, state, Element, CSS_STYLE_PROPERTIES: properties, clearTimeout,
     cssDraftPublishTimer: null, cssPanel: { hidden: true }, drawingPointerId: null,
     MAX_ANNOTATIONS: 200, MAX_ASSISTANT_OVERLAYS: 4, lastAppliedCompletionId: null,
     feedbackPanel: { hidden: true }, statusText: {}, DEFAULT_STATUS: "Ready",
