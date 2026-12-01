@@ -26,7 +26,7 @@ window.addEventListener('load',()=>{if(view==='settings')document.querySelector(
 // parent deferred the resize and briefly introduced scrollbars during expansion.
 new ResizeObserver(()=>{const frame=window.frameElement;if(frame)frame.style.height=(Math.ceil(document.querySelector('main').getBoundingClientRect().height)+2)+'px';}).observe(document.querySelector('main'));`;
 
-const extensionAssets = new Set([...files, "compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "content.js"]);
+const extensionAssets = new Set([...files, "compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"]);
 const siteAssets = new Set(["index.html", "site.css", "site.js", "vibink-mark.svg", "assets/vibink-demo.png"]);
 const devAssets = new Set(["shell.css", "shell.js", "toolbar-mock.js", "toolbar-start.js", "settings-mock.js"]);
 async function revision() {
@@ -57,7 +57,7 @@ const server = createServer(async (req, res) => {
       if(path === "extension/content.js") {
         // Fixture-only setup hooks; never written to extension/ or packaged output.
         const source=await readFile(asset,"utf8");
-        res.end(source.replace("globalThis.__VIBINK__ = {", "globalThis.__VIBINK_PREVIEW__ = { selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; globalThis.__VIBINK__ = {")); return;
+        res.end(source.replace("globalThis.__VIBINK__ = {", "globalThis.__VIBINK_PREVIEW__ = { requestCopy: element => copyPreview.request(element), selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; globalThis.__VIBINK__ = {")); return;
       }
       res.end(await readFile(asset)); return;
     }

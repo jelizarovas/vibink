@@ -37,7 +37,7 @@ test("dev routes serve real allowlisted sources without exposing workspace files
       const actual=Buffer.from(await response.arrayBuffer());
       if(route==="/extension/content.js"){
         assert.equal(original.includes("__VIBINK_PREVIEW__"),false,"fixture setup hooks never enter packaged source");
-        const stripped=actual.toString().replace("globalThis.__VIBINK_PREVIEW__ = { selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; ","");
+        const stripped=actual.toString().replace("globalThis.__VIBINK_PREVIEW__ = { requestCopy: element => copyPreview.request(element), selectAt: chooseTarget, enableErrors: () => toggleDiagnostics(true) }; ","");
         assert.equal(stripped,original.toString());
       }else assert.deepEqual(actual,original);
     }

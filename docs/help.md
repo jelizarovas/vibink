@@ -8,6 +8,10 @@ The [setup guide](setup.md) covers bridge registration, extension IDs, pairing, 
 
 The [walkthrough guide](walkthrough.md) explains sharing, saving an issue before clearing marks, recording a selected area, and finding saved evidence. It also covers recording limits and connection recovery.
 
+## Compare page copy
+
+The [copy suggestions guide](copy-preview.md) explains selecting text, cycling through alternatives in place and choosing wording for your agent to implement.
+
 ## Optional Codex instructions
 
 The [Vibink skill](https://github.com/jelizarovas/vibink#install-the-codex-skill) teaches Codex how to use Vibink's tools and review flow. It does not install the extension or replace bridge registration.

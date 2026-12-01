@@ -1,5 +1,5 @@
 const popup = [["ready", "Disconnected"], ["paired", "Connected"], ["active", "Toolbar open"], ["settings", "Settings"], ["offline", "Bridge offline"], ["expired", "PIN expired"], ["denied", "Permission denied"], ["restricted", "Restricted page"]];
-const toolbar = [["ready", "Ready"], ["pen", "Pen"], ["select", "Select"], ["stylus", "Stylus"], ["suggest", "Suggest ready"], ["css", "CSS preview"], ["errors", "Errors on"], ["shapes", "Shape options"], ["colors", "Colors"], ["feedback", "Agent feedback"], ["offline", "Bridge offline"]];
+const toolbar = [["copy", "Copy suggestions"], ["copy-wait", "Copy waiting"], ["ready", "Ready"], ["pen", "Pen"], ["select", "Select"], ["stylus", "Stylus"], ["suggest", "Suggest ready"], ["css", "CSS preview"], ["errors", "Errors on"], ["shapes", "Shape options"], ["colors", "Colors"], ["feedback", "Agent feedback"], ["offline", "Bridge offline"]];
 const website = [["fluid", "Available space"], ["desktop", "Desktop · 1440 × 900"], ["tablet", "Tablet · 768 × 1024"], ["mobile", "Mobile · 390 × 844"]];
 const surfaces = { popup, toolbar, website };
 const names = { popup: "Popup", toolbar: "Toolbar", website: "Launch website" };

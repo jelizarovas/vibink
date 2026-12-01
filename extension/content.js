@@ -95,6 +95,7 @@
   const PAGE_INSTANCE_ID = randomUuid();
   const DEFAULT_STATUS = "Select or annotate the page.";
   let walkthrough = null;
+  let copyPreview = null;
   const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect.";
 
   const state = {
@@ -766,7 +767,7 @@
     labeledControl({ className: "vb-action", attributes: "data-action='undo' title='Undo my last annotation (Ctrl+Z)' aria-label='Undo my last annotation'", icon: "undo", label: "Undo" }),
     labeledControl({ className: "vb-action", attributes: "data-action='redo' title='Redo my last annotation (Ctrl+Shift+Z)' aria-label='Redo my last annotation'", icon: "redo", label: "Redo" }),
     labeledControl({ className: "vb-action", attributes: "data-action='diagnostics' title='Hold to share sanitized page errors for this session; release early to cancel' aria-label='Hold to share sanitized page errors for this session' aria-pressed='false'", icon: "diagnostics", label: "Errors" }),
-    labeledControl({ className: "vb-action", attributes: "data-action='suggest' title='Hold to ask your agent for suggestions' aria-label='Hold to ask your agent for suggestions'", icon: "suggest", label: "Suggest" }),
+    labeledControl({ className: "vb-action", attributes: "data-action='suggest' title='Click for copy alternatives; hold for visual suggestions' aria-label='Click for copy alternatives; hold for visual suggestions'", icon: "suggest", label: "Suggest" }),
     labeledControl({ className: "vb-action", attributes: "data-action='css' title='Open CSS draft editor for selected component' aria-label='Open CSS draft editor for selected component'", icon: "css", label: "CSS" }),
     "</div>",
   ].join("");
@@ -1220,6 +1221,7 @@
     if (!nextConnected) stopDiagnostics("");
     if (!nextConnected && wasConnected && bridgeFailures < 2) return false;
     state.bridgeConnected = nextConnected;
+    if (!nextConnected) copyPreview?.reset();
     bridgeDot.dataset.connected = String(nextConnected);
     bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Vibink bridge disconnected";
     bridgeDot.setAttribute("aria-label", bridgeDot.title);
@@ -2299,6 +2301,7 @@
   }
 
   function chooseTarget(clientX, clientY) {
+    copyPreview?.reset();
     cancelCssDraft();
     const candidate = deepestElementFromPoint(clientX, clientY);
     const selectedArea = state.areaSelection?.rect;
@@ -2337,6 +2340,7 @@
   }
 
   function chooseArea(start, end) {
+    copyPreview?.reset();
     selectionTracker.clear();
     cancelCssDraft();
     const rect = {
@@ -3475,10 +3479,14 @@
     canHold:()=>state.enabled && state.bridgeConnected && !suggestionPending && hasSuggestionContext(),
     onHold:async()=>{
       suggestionPending=true; suggestButton.setAttribute("aria-busy","true");
-      try { if (!await startVisualRequest()) showToast("Could not request suggestions. Check the connection and try again."); }
+      try { copyPreview?.reset(); if (!await startVisualRequest()) showToast("Could not request suggestions. Check the connection and try again."); }
       finally { suggestionPending=false; suggestButton.setAttribute("aria-busy","false"); }
     },
-    onClick:()=>showToast(!state.bridgeConnected ? "Reconnect your agent first." : !hasSuggestionContext() ? "Select or annotate something first." : "Hold Suggest to ask your agent for suggestions."),
+    onClick:()=>{
+      if (!state.bridgeConnected) { showToast("Reconnect your agent first."); return; }
+      if (copyPreview?.hasTextSelection() || copyPreview?.canUse(state.selectedElement)) { void copyPreview.request(state.selectedElement); return; }
+      showToast(!hasSuggestionContext() ? "Select text for copy suggestions, or hold Suggest for visual feedback." : "Hold Suggest to ask your agent for visual suggestions.");
+    },
   });
   grip.addEventListener("pointermove", (event) => {
     if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
@@ -3566,6 +3574,7 @@
   }
 
   function clearViewportBoundState({ preserveSelection = false } = {}) {
+    copyPreview?.reset();
     clearSelectionHover();
     selectedAnnotationIds.clear();
     setColorPanel(false);
@@ -3674,6 +3683,8 @@
       cssDraftProposal: state.cssDraftProposal,
       ownerReviewIntent: state.ownerReviewIntent,
       cssDraft: serializeCssDraft(),
+      copySelection: copyPreview?.summary() || null,
+      copyChoice: copyPreview?.choice() || null,
       editFocus: buildEditFocus(),
       diagnosticsEnabled: state.diagnosticsEnabled,
       diagnostics: state.diagnosticsEnabled ? state.diagnostics.slice(-MAX_DIAGNOSTICS) : [],
@@ -3765,6 +3776,7 @@
       if (replacementRequest) setReviewView("preview", { requestId: incomingRequest.requestId });
     }
     if (!incomingRequest && state.request && feedback.previousRequest?.requestId === state.request.requestId) {
+      copyPreview?.reset();
       const reason = feedback.previousRequest.invalidationReason;
       state.request = { ...state.request, status: reason === "expired" ? "expired" : reason === "context_changed" ? "context_changed" : "superseded" };
       state.ownerReviewIntent = null;
@@ -3779,6 +3791,7 @@
       return;
     }
     if (state.request?.requestId && feedback.requestId !== state.request.requestId) return;
+    copyPreview?.receive(feedback.copyOptions, feedback.requestId);
     let hasNewFeedback = requestChanged;
     const completionRequest = normalizeCompletionRequest(feedback.completionRequest);
     if (completionRequest && completionRequest.id !== lastAppliedCompletionId) {
@@ -4125,6 +4138,9 @@
   }, true);
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || !state.enabled) return;
+    if (event.key === "Escape" && copyPreview?.isOpen()) {
+      event.preventDefault(); event.stopImmediatePropagation(); copyPreview.reset({notify:true}); return;
+    }
     if (event.key === "Shift") {
       shiftSelectionActive = !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event);
       syncCanvasHitTesting();
@@ -4187,6 +4203,11 @@
     selectOverlayTool(tool);
   }, true);
 
+  copyPreview = globalThis.__VIBINK_COPY__?.create({ shadow, redact, uuid:randomUuid, showToast,
+    onSelectElement:element=>{ cancelCssDraft(); state.selectedElement=element; selectionTracker.select(element); state.selectedTarget=describeElement(element); state.areaSelection=null; },
+    onChange:()=>{refreshSelectedTarget();state.sequence++;void publishState(true);},
+    onRequest:async()=>await startVisualRequest() ? state.request?.requestId : null,
+  });
   walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, iconSvg,
     clearMarks: () => { state.contextRevision++; state.sequence++; clearViewportBoundState(); state.request = null; render(); }, selectTool: selectOverlayTool, showToast, isEditable: eventTargetsEditableControl });
 
@@ -4221,7 +4242,7 @@
     const previous = state.selectedTarget?.rect;
     refreshSelectedTarget();
     if (state.pendingSelectionInvalidation
-      || (previous && JSON.stringify(previous) !== JSON.stringify(state.selectedTarget?.rect) && !state.cssDraft)) {
+      || (previous && JSON.stringify(previous) !== JSON.stringify(state.selectedTarget?.rect) && !state.cssDraft && !copyPreview?.isOpen())) {
       const selectionLost = !state.selectedTarget;
       advanceContext({ preserveSelection: true });
       if (selectionLost) showToast("The selected component changed. Please select it again.");

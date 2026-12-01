@@ -6,14 +6,14 @@ Vibink is a standalone Chrome extension and local MCP bridge that gives a Codex 
 
 Vibink is local-first. It does not add voice to a website, and it is not embedded inside LotPro.
 
-**Vibink 2.3.0 is available as a [GitHub release](https://github.com/jelizarovas/vibink/releases/tag/v2.3.0).** [Download the extension ZIP](https://github.com/jelizarovas/vibink/releases/download/v2.3.0/vibink-2.3.0.zip) and see the release page for its SHA-256 checksum and changes. Distribution is an unpacked Chrome extension; this is not a Chrome Web Store release.
+**Vibink 2.4.0 is available as a [GitHub release](https://github.com/jelizarovas/vibink/releases/tag/v2.4.0).** [Download the extension ZIP](https://github.com/jelizarovas/vibink/releases/download/v2.4.0/vibink-2.4.0.zip) and see the release page for its SHA-256 checksum and changes. Distribution is an unpacked Chrome extension; this is not a Chrome Web Store release.
 
 ## Install or update
 
 1. Use Chrome 116 or newer. Extract the release ZIP into a permanent local folder. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder.
-2. For an existing unpacked installation, replace the files in its existing folder with the extracted release and click **Reload** on its extension card. Refresh the app tab before opening Vibink again. The popup's About section shows the installed version, build provenance and GitHub link.
+2. For an existing unpacked installation, replace the files in its existing folder with the extracted release and click **Reload** on its extension card. Refresh the app tab before opening Vibink again. The popup shows the version beneath its name; hover the version for build provenance. Its GitHub icon links to the source.
 3. Update the local bridge checkout to the matching release and follow [bridge setup](docs/setup.md) if it is not registered with Codex. Restart the Vibink MCP connection for the intended chat, or start a new Codex chat so the updated tools are loaded. Leave other chats' bridges running.
-4. Ask that chat to connect Vibink and pair with its current bridge URL and six-digit PIN. If the old bridge is unavailable, **Reset offline connection** clears the stale local pairing so you can reconnect.
+4. Ask that chat to connect Vibink and paste its complete connection string into the popup. Connect checks an old offline connection and asks before clearing an unreachable pairing.
 
 The ZIP contains the browser extension. The local bridge runs from the repository, not from the ZIP. Loading or reloading the extension does not update a running bridge process. See [walkthrough intake](docs/walkthrough.md) for evidence storage and recording limits, and [the 2.0 workflow](docs/v2-workflow.md) for request progress and review controls.
 
@@ -21,11 +21,11 @@ The ZIP contains the browser extension. The local bridge runs from the repositor
 
 1. Click the Vibink extension action on the tab you want to discuss. The first click opens connection setup when needed; once paired, an idle toolbar opens directly from that click.
 2. Use Select, Pen, Highlight, Arrow, Shape, Text, Ruler, or Eraser to show what you mean. A tap in Select chooses one component; a drag creates an area selection with bounded likely targets.
-3. Open Info and choose **New request**, then continue in the active Codex Voice task. Codex can also begin the request after reading the current context.
+3. Hold Suggest to request visual feedback, or select page text and click Suggest for inline copy alternatives. Continue in the active coding-agent chat. The agent can also begin a request after reading the current context.
 4. Codex uses that request's snapshot and reports actual progress. **Original / Preview** compares an available temporary preview; **Keep**, **Request changes**, and **Revert source** send an intent for Codex to handle through workspace tools.
 5. Refresh, react, and repeat. When Codex asks **Is this good enough?**, **Needs tweaks** keeps the visual context and **Looks good** clears only the current user selection and marks while pairing stays active.
 
-The extension uses Chrome's temporary `activeTab` grant to inject Vibink only after a user click. Activating the overlay does not enable capture or diagnostics. Clicking the capture control is the explicit consent for that one current-tab frame; there is no second capture prompt. Diagnostics has its own session opt-in.
+The extension uses Chrome's temporary `activeTab` grant to inject Vibink only after a user click. Opening the toolbar enables on-demand view sharing; hiding it stops sharing. Area recording and diagnostics each require a separate action.
 
 ## Local architecture
 
@@ -127,7 +127,7 @@ Detailed desktop, multi-device, and Surface Hub steps are in [Setup](docs/setup.
 3. Ask Codex to **Connect Vibink**. Codex provides one copyable connection string for that chat.
 4. Open the development URL. Codex may open it when browser control is available and you authorize that action.
 5. Click the Vibink extension icon. If setup opens, paste the connection string and choose **Connect**. On later paired visits, clicking the icon opens an idle toolbar directly.
-6. Start native Codex Voice, draw, measure, write, or select what you mean, and iterate. Use Info for assistant output and proposal/completion decisions; Suggest opens the visual-draft flow and CSS opens the selected-component draft editor.
+6. Start native Codex Voice, draw, measure, add text annotations, or select what you mean, and iterate. Click the logo to read assistant feedback; hold Suggest for visual feedback or click it for selected-text alternatives. CSS opens the selected-component draft editor.
 
 While the toolbar is open on the current tab, clicking Vibink opens its management card: choose **Hide toolbar** to clear the visible page context while staying paired, or **Disconnect** to revoke the task session. The toolbar X is also Hide, not Disconnect.
 
@@ -146,7 +146,7 @@ Start a new Codex task after installation so the skill is available. The skill t
 ## Consent model
 
 - **Open Vibink:** grants temporary access to the active tab and injects the overlay.
-- **Share screenshot:** clicking the capture control is the explicit consent to capture the current visible tab frame. There is no second prompt.
+- **Share view:** opening the toolbar enables fresh visible-tab views on agent request. Hiding the toolbar stops sharing.
 - **Share diagnostics:** one explicit opt-in for a bounded, sanitized diagnostic snapshot.
 - **Turn off overlay:** stops browser-state sharing and clears viewport-bound page context, but does not claim to revoke the paired server session.
 - **Disconnect this session:** sends an authenticated revocation request to the bridge, clears the bridge's in-memory session state/capture/feedback, then clears the extension session credential and disables the overlay.
@@ -199,7 +199,13 @@ GIFs loop indefinitely, fit within **384 × 216**, and record approximately **8 
 
 Vibink records selected visual evidence, not a full DOM, console or network history. The separate Errors opt-in captures bounded, sanitized page/resource errors and unhandled rejections; it does not collect general console logs or network request bodies. Images cannot be reliably redacted, so inspect the page before sharing. See [the full walkthrough guide](docs/walkthrough.md) for limits, storage and recovery.
 
-## Drawing and toolbar controls in 2.3.0
+## Inline copy suggestions in 2.4.0
+
+Highlight page text or select a text element, then click Suggest. Your agent offers alternatives above and below the selected text, with fading and a sliding transition. Scroll or use Up/Down to see each replacement in the page's real layout. Click the selected text or press Enter to choose it; Escape cancels. Choosing restores the original while the agent updates the source. See [copy suggestions](docs/copy-preview.md) for controls and limits.
+
+Update both the extension and local bridge to 2.4.0, then start a new chat or restart that chat's MCP connection to load `vibink_suggest_copy`. Existing bridge processes are not updated by reloading the extension.
+
+## Drawing and toolbar controls
 
 The toolbar has two columns, small labels and 24px icons. Drag its larger logo immediately to move it. The logo dot shows connection and unread feedback; click it to read an agent response. Recording shortcut settings live in the extension popup.
 

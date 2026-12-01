@@ -1,6 +1,8 @@
 // This adapter is served only by the loopback dev server, never packaged.
 const previewState = new URLSearchParams(location.search).get('preview_state') || 'ready';
 let previewShadow;
+let copyPage = null, copyRequest = null;
+const copyId = '11111111-1111-4111-8111-111111111111';
 const attachShadow = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function (options) {
   const isPreviewOverlay = this.getAttribute('data-vibink') === 'overlay';
@@ -24,6 +26,13 @@ globalThis.chrome = {
         result = previewState === 'offline' ? { ok: false, error: 'Simulated offline bridge.' } : { ok: true };
         if (result.ok && message.path === '/feedback') {
           result = { ok: true, revision: 1, unchanged: false, feedback: previewState === 'feedback' ? { messages: [{ text: 'Sample agent feedback: give the primary action more room.' }] } : {} };
+          if (copyRequest) result = {ok:true,revision:2,unchanged:false,feedback:{requestId:copyRequest.requestId,request:copyRequest,
+            copyOptions: previewState !== 'copy-wait' && copyPage?.copySelection ? {id:copyId,selectionId:copyPage.copySelection.id,options:['Make a great first impression','A warmer welcome starts here','Help people take the next step'],expiresAt:new Date(Date.now()+120000).toISOString()}:null}};
+        }
+        if (result.ok && message.path === '/browser/state') copyPage = message.options.body;
+        if (result.ok && message.path === '/browser/request') {
+          copyRequest={requestId:'22222222-2222-4222-8222-222222222222',status:'received',...message.options.body};
+          result={ok:true,request:copyRequest,feedbackRevision:1};
         }
       }
       setTimeout(() => callback(result), message.path === '/feedback' ? 300 : 20);
