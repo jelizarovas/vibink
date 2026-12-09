@@ -791,6 +791,11 @@
   ].map(([action, icon, label, title]) => labeledControl({ className: "vb-action", attributes: `data-area-action='${action}' title='${title}' aria-label='${title}'`, icon, label })).join("");
   shadow.append(areaActions);
   let areaCaptureBusy = false;
+  let areaCaptureShared = false;
+  const captureControls = globalThis.__VIBINK_CAPTURE_CONTROLS__.create({ shadow, host, state, send, render, publishState, showToast,
+    isBusy: () => areaCaptureBusy || Boolean(walkthrough?.summary()?.recording),
+    onCommit: rect => { walkthrough?.invalidate(); state.areaSelection.candidates = likelyTargetsInArea(rect); },
+  });
 
   function positionAreaActions() {
     const rect = state.areaSelection?.rect;
@@ -814,27 +819,19 @@
 
   async function captureAreaPng() {
     const rect = { ...state.areaSelection.rect };
-    const epoch = state.activationEpoch, revision = state.contextRevision, sequence = state.sequence;
+    const epoch = state.activationEpoch, revision = state.contextRevision;
+    let sequence = state.sequence;
     const viewport = viewportFingerprint();
     const matches = () => state.enabled && state.activationEpoch === epoch && state.contextRevision === revision
       && state.sequence === sequence && viewportFingerprint() === viewport && JSON.stringify(state.areaSelection?.rect) === JSON.stringify(rect);
-    host.setAttribute("data-vibink-snapshot", "");
-    let result;
-    try {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      result = await send({ type:"VIBINK_CAPTURE", pageInstanceId:state.pageInstanceId, activationEpoch:epoch });
-    } finally { host.removeAttribute("data-vibink-snapshot"); }
-    if (!result.ok) throw new Error(result.error || "Snapshot failed.");
+    const dataUrl = await captureControls.capture(rect, matches);
+    // Send once; later state updates must not renew capture retention indefinitely.
+    sequence = ++state.sequence;
+    const shared = await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
+    areaCaptureShared = shared.ok === true && shared.ignoredAsStale !== true;
     if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
-    const image = new Image(); image.src = result.dataUrl; await image.decode();
-    const output = document.createElement("canvas");
-    const x = Math.max(0, Math.floor(rect.x * image.naturalWidth)), y = Math.max(0, Math.floor(rect.y * image.naturalHeight));
-    output.width = Math.max(1, Math.min(image.naturalWidth - x, Math.round(rect.width * image.naturalWidth)));
-    output.height = Math.max(1, Math.min(image.naturalHeight - y, Math.round(rect.height * image.naturalHeight)));
-    output.getContext("2d").drawImage(image,x,y,output.width,output.height,0,0,output.width,output.height);
-    const blob = await new Promise(resolve => output.toBlob(resolve,"image/png"));
-    if (!blob || !matches()) throw new Error("Selection changed. Take the snapshot again.");
-    return blob;
+    const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), character => character.charCodeAt(0));
+    return new Blob([bytes], { type:"image/png" });
   }
 
   areaActions.addEventListener("click", async event => {
@@ -851,6 +848,7 @@
       showToast("Image copy is unavailable on this page. Use Snapshot to save a PNG."); return;
     }
     areaCaptureBusy = true;
+    areaCaptureShared = false;
     areaActions.querySelectorAll("button").forEach(control => { control.disabled = true; });
     let imagePromise;
     try {
@@ -859,16 +857,16 @@
         // Start the clipboard operation within the trusted click, before capture awaits.
         imagePromise.catch(() => {});
         await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise })]);
-        showToast("Selected area copied.");
+        showToast(areaCaptureShared ? "Selected area copied and available to your agent." : "Selected area copied. Agent delivery failed; reconnect and retry.");
       } else {
         const blob = await imagePromise, url = URL.createObjectURL(blob);
         const link = document.createElement("a"); link.href = url; link.download = "vibink-selection.png";
         shadow.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-        showToast("Selected area saved as PNG.");
+        showToast(areaCaptureShared ? "Selected area saved and available to your agent." : "Selected area saved. Agent delivery failed; reconnect and retry.");
       }
     } catch (error) {
       showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Snapshot to save a PNG." : error.message || "Snapshot failed.");
-    } finally { await imagePromise?.catch(() => {}); areaCaptureBusy = false; areaActions.querySelectorAll("button").forEach(control => { control.disabled = false; }); }
+    } finally { await imagePromise?.catch(() => {}); areaCaptureBusy = false; areaActions.querySelectorAll("button").forEach(control => { control.disabled = false; }); captureControls.refresh(); }
   });
 
   const colorPanel = document.createElement("section");
@@ -2129,6 +2127,7 @@
     renderTarget(state.selectedTarget);
     renderSelectionArea(state.areaSelection);
     positionAreaActions();
+    captureControls.refresh();
     renderRulerControls();
     renderSelectedAnnotation();
     localMetrics.record("renderMs", performance.now() - startedAt);
@@ -3648,7 +3647,7 @@
   function pageState() {
     const route = refreshNavigationContext();
     refreshSelectedTarget();
-    const drawing = Boolean(drawingPointerId !== null || stylusDrawing);
+    const drawing = Boolean(drawingPointerId !== null || stylusDrawing || captureControls.dragging);
     if (drawing !== lastPublishedDrawing) {
       lastPublishedDrawing = drawing;
       state.sequence += 1;
@@ -3690,12 +3689,14 @@
       diagnostics: state.diagnosticsEnabled ? state.diagnostics.slice(-MAX_DIAGNOSTICS) : [],
       captureConsented: Boolean(state.captureDataUrl),
       captureDataUrl: state.captureDataUrl,
+      captureRect: state.captureRect || null,
+      captureCapabilities: { regions:true, feedback:true },
       observedAt: new Date().toISOString(),
       walkthrough: walkthrough?.summary() || null,
     };
   }
 
-  async function publishState(immediate = false) {
+  async function publishState(immediate = false, capture = {}) {
     clearTimeout(publishTimer);
     if (!state.enabled && !immediate) return;
     const activationEpoch = state.activationEpoch;
@@ -3706,7 +3707,7 @@
       pageInstanceId: state.pageInstanceId,
       activationEpoch,
       path: "/browser/state",
-      options: { method: "POST", body: pageState(), timeoutMs: 3200 },
+      options: { method: "POST", body: { ...pageState(), ...capture }, timeoutMs: 3200 },
     });
     localMetrics.record("publishMs", performance.now() - startedAt);
     if (!state.enabled || state.activationEpoch !== activationEpoch) return result;
@@ -4158,6 +4159,7 @@
     }
     if (event.key === "Escape" && !textEditor.hidden) { closeTextEditor(false); event.preventDefault(); return; }
     if (event.key === "Escape" && textEditor.hidden) {
+      if (captureControls.dragging) { event.preventDefault(); event.stopImmediatePropagation(); captureControls.cancel(); return; }
       if (eventTargetsEditableControl(event)) return;
       event.preventDefault(); event.stopImmediatePropagation();
       if (state.draft || drawingPointerId !== null) { cancelActivePointerGesture(); return; }
@@ -4209,6 +4211,7 @@
     onRequest:async()=>await startVisualRequest() ? state.request?.requestId : null,
   });
   walkthrough = globalThis.__VIBINK_WALKTHROUGH__?.create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, iconSvg,
+    captureView: (rect, matches) => captureControls.capture(rect, matches),
     clearMarks: () => { state.contextRevision++; state.sequence++; clearViewportBoundState(); state.request = null; render(); }, selectTool: selectOverlayTool, showToast, isEditable: eventTargetsEditableControl });
 
   globalThis.__VIBINK__ = {

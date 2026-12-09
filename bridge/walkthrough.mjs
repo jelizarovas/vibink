@@ -15,11 +15,11 @@ export function createWalkthroughCommands({ getState, notify, timeoutMs = 10000 
       if (!pending || !sameWalkthroughContext(getState(), pending.command.context)) return null;
       return pending.command;
     },
-    request(kind, context, issueId = null) {
+    request(kind, context, issueId = null, options = null) {
       if (pending) throw new Error("Another walkthrough operation is pending. Retry after it finishes.");
       if (!sameWalkthroughContext(getState(), context)) throw new Error("Walkthrough context changed. Read the current state first.");
       return new Promise((resolve, reject) => {
-        const command = { id: randomUUID(), kind, context, issueId };
+        const command = { id: randomUUID(), kind, context, issueId, options };
         const timer = setTimeout(() => {
           if (pending?.command.id !== command.id) return;
           pending = null; reject(new Error("Browser did not acknowledge the walkthrough operation. Marks were not cleared by the bridge."));

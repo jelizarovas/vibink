@@ -28,7 +28,8 @@ test("walkthrough fresh views require browser consent, authenticated acknowledge
     throw new Error("Walkthrough command was not dispatched.");
   };
   const page = { enabled: true, sessionId: session.sessionId, pageInstanceId: "12345678-1234-1234-1234-123456789abc", activationEpoch: 1,
-    contextRevision: 1, sequence: 1, pageUrl: "https://example.test/", route: "/", viewport: { width: 1000, height: 800 }, annotations: [] };
+    contextRevision: 1, sequence: 1, pageUrl: "https://example.test/", route: "/", viewport: { width: 1000, height: 800 }, annotations: [],
+    captureCapabilities: { regions:true, feedback:true } };
   await post("/browser/state", page);
   assert.equal((await tool("vibink_get_view")).isError, true);
   assert.equal((await post("/browser/walkthrough", {}, false)).status, 401);
@@ -48,10 +49,21 @@ test("walkthrough fresh views require browser consent, authenticated acknowledge
   assert.equal(result.content[1].type, "image"); assert.equal(result.content[1].data, png);
   const snapshot = JSON.parse(result.content[0].text);
   assert.equal(snapshot.basedOnSequence, 2); assert.equal(snapshot.route, "/");
+  const currentCapture = await tool("vibink_get_state", { include_capture:true });
+  assert.equal(JSON.parse(currentCapture.content[0].text).browser.capture.id, snapshot.captureId);
+  assert.equal(currentCapture.content[1].data, png);
+  const exported = await tool("vibink_export_capture", { capture_id:snapshot.captureId });
+  const handoff = JSON.parse(exported.content[0].text);
+  assert.equal((await readFile(handoff.path)).toString("base64"), png);
+  assert.doesNotMatch(currentCapture.content[0].text, /vibink-handoff-|"data"/);
+  assert.equal((await tool("vibink_export_capture", { capture_id:"00000000-0000-0000-0000-000000000000" })).isError,true);
+  assert.equal((await tool("vibink_get_view", { rect:{ x:.9,y:0,width:.5,height:.2 } })).isError,true);
+  assert.equal((await tool("vibink_get_view", { region:"area" })).isError,true);
   await post("/browser/state", { ...page, sequence: 3, walkthrough: null });
   assert.equal((await tool("vibink_get_view")).isError, true);
   await post("/disconnect");
   assert.equal((await post("/browser/walkthrough", envelope)).status, 401);
+  assert.equal((await tool("vibink_export_capture", { capture_id:snapshot.captureId })).isError,true);
 });
 
 async function startBridge() {

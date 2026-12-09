@@ -180,12 +180,13 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
   assert(relativeFiles.length > 1, "Extension package is unexpectedly empty.");
   assert(relativeFileSet.has("compat.js"), "Click-to-inject compatibility helpers are missing from the package.");
   assert(relativeFileSet.has("content.js"), "Click-to-inject content.js is missing from the package.");
+  assert(relativeFileSet.has("capture-controls.js"), "Capture area controls are missing from the package.");
   const [backgroundSource, contentSource] = await Promise.all([
     readFile(join(packageDirectory, "background.js"), "utf8"),
     readFile(join(packageDirectory, "content.js"), "utf8"),
   ]);
   assert(
-    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"]'),
+    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"]'),
     "Packaged background.js must inject compatibility helpers before content.js.",
   );
   assert(

@@ -168,3 +168,7 @@ The bridge rejects updates for the wrong session and older sequences. Equal-sequ
 ## Walkthrough issue intake
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+
+`extension/capture-controls.js` owns area movement/resizing, keyboard adjustments, the capture outline and synthetic shutter cue. Fresh views use the same capture path as owner area Snapshot/Copy. Toolbar-open sharing permits on-demand screenshots during ordinary development; issue intake is a separate workflow. Browser capability flags prevent an older injected extension from returning a viewport frame mislabeled as an area crop.
+
+Each accepted screenshot has an opaque capture ID. State summaries expose only its ID, crop, size, MIME type and timestamp; image content is returned only when requested. `vibink_export_capture` requires that exact current ID and uses `bridge/capture-handoff.mjs` to write a bounded temporary image outside repositories. Its explicit response includes the local path, SHA-256, viewport and expiry for an owner-authorized delegated task on the same computer. It does not create chats, send messages, share credentials, or grant live browser access. Four files of at most 3 MiB each are retained for 30 minutes or until bridge shutdown. Page/session changes invalidate the live capture while an explicitly exported handoff remains available for its bounded lifetime.

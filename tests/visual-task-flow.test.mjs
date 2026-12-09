@@ -152,7 +152,7 @@ test("warm context is cached by event updates and a bounded four-second heartbea
   assert.match(bridge, /editFocusKind: browserState\.editFocus\?\.kind \|\| "none"/);
   assert.match(bridge, /search the open workspace for classHints/);
   assert.match(bridge, /Use this only while drawing is true or the owner is still selecting/);
-  assert.match(content, /const drawing = Boolean\(drawingPointerId !== null \|\| stylusDrawing\)/);
+  assert.match(content, /const drawing = Boolean\(drawingPointerId !== null \|\| stylusDrawing \|\| captureControls\.dragging\)/);
   assert.match(content, /drawing !== lastPublishedDrawing/);
   assert.match(content, /stylusTool: stylusEnabled && STYLUS_TOOLS\.has\(stylusTool\) \? stylusTool : "none"/);
   assert.match(content, /captureConsented: Boolean\(state\.captureDataUrl\)/);

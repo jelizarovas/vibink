@@ -20,7 +20,7 @@ test("the action is one-click only for a live paired idle session", async () => 
   assert.match(background, /if \(!\/\^https\?:\/i\.test\(target\.url \|\| ""\)\)/);
   assert.match(background, /await toggleTab\(target\)/);
   assert.match(background, /response = await chrome\.tabs\.sendMessage\(target\.id, \{ type: "VIBINK_TOGGLE" \}\)/);
-  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "walkthrough\.js", "copy-preview\.js", "content\.js"\][\s\S]{0,160}response = await chrome\.tabs\.sendMessage/);
+  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "walkthrough\.js", "copy-preview\.js", "capture-controls\.js", "content\.js"\][\s\S]{0,160}response = await chrome\.tabs\.sendMessage/);
   assert.match(background, /if \(!response\?\.ok\) throw new Error\(response\?\.error/);
   assert.match(background, /if \(!isActiveOwner\)/);
 });
@@ -63,7 +63,8 @@ test("all action icon writes are rebuilt through the serialized action state", a
   const syncStart = background.indexOf("async function syncActionModeLocked");
   const syncEnd = background.indexOf("function showActionRecovery", syncStart);
   const syncSource = background.slice(syncStart, syncEnd);
-  assert.match(syncSource, /setBadgeText\(\{ tabId: active\.tabId, text: "ON" \}\)/);
+  assert.match(syncSource, /setActionStatus\(active\.tabId, "active"\)/);
+  assert.doesNotMatch(background, /text: "ON"|text: "!"/);
 
   const stateStart = background.indexOf('case "VIBINK_STATE_CHANGED"');
   const stateEnd = background.indexOf("default:", stateStart);

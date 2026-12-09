@@ -233,6 +233,33 @@ async function clearActionErrorLocked() {
   await chrome.storage.session.remove(ACTION_ERROR_KEY);
 }
 
+const actionIconPaths = { 16:"vibink-icon-16.png", 32:"vibink-icon-32.png", 48:"vibink-icon-48.png", 128:"vibink-icon-128.png" };
+const statusIconCache = new Map();
+async function actionStatusIcon(status) {
+  if (!statusIconCache.has(status)) {
+    const pending = Promise.all(Object.entries(actionIconPaths).map(async ([key, file]) => {
+      const size = Number(key);
+      const bitmap = await createImageBitmap(await (await fetch(chrome.runtime.getURL(file))).blob());
+      try {
+        const canvas = new OffscreenCanvas(size, size), context = canvas.getContext("2d");
+        // Tuck the dot against the tile's top-right corner, clear of the white mark.
+        context.drawImage(bitmap, 0, size * .125, size * .875, size * .875);
+        context.fillStyle = status === "active" ? "#22c55e" : "#f59e0b";
+        context.beginPath(); context.arc(size * .855, size * .145, size * .105, 0, Math.PI * 2); context.fill();
+        return [key, context.getImageData(0, 0, size, size)];
+      } finally { bitmap.close(); }
+    })).then(Object.fromEntries).catch(error => { statusIconCache.delete(status); throw error; });
+    statusIconCache.set(status, pending);
+  }
+  return statusIconCache.get(status);
+}
+
+async function setActionStatus(tabId, status = null) {
+  await chrome.action.setBadgeText({ tabId, text:"" });
+  if (!status) await chrome.action.setIcon({ tabId, path:actionIconPaths });
+  else await chrome.action.setIcon({ tabId, imageData:await actionStatusIcon(status) });
+}
+
 async function setActionForOpenTabs({ popup, title, clearBadge = false, extraTabIds = [] }) {
   const tabs = await chrome.tabs.query({}).catch(() => []);
   const tabIds = new Set([
@@ -243,7 +270,7 @@ async function setActionForOpenTabs({ popup, title, clearBadge = false, extraTab
     await chrome.action.setPopup({ tabId, popup }).catch(() => undefined);
     await chrome.action.setTitle({ tabId, title }).catch(() => undefined);
     if (clearBadge) {
-      await chrome.action.setBadgeText({ tabId, text: "" }).catch(() => undefined);
+      await setActionStatus(tabId).catch(() => undefined);
     }
   }));
 }
@@ -304,8 +331,7 @@ async function syncActionModeLocked({ resetTabIds = [] } = {}) {
       tabId: active.tabId,
       title: "Manage Vibink — toolbar is open",
     }).catch(() => undefined);
-    await chrome.action.setBadgeBackgroundColor({ tabId: active.tabId, color: "#7c3aed" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ tabId: active.tabId, text: "ON" }).catch(() => undefined);
+    await setActionStatus(active.tabId, "active").catch(() => undefined);
   }
 }
 
@@ -333,8 +359,7 @@ async function showActionRecoveryLocked(tab, error) {
   if (Number.isInteger(tab?.id)) {
     await chrome.action.setPopup({ tabId: tab.id, popup: POPUP_PATH }).catch(() => undefined);
     await chrome.action.setTitle({ tabId: tab.id, title: "Vibink needs attention" }).catch(() => undefined);
-    await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#7c3aed" }).catch(() => undefined);
-    await chrome.action.setBadgeText({ tabId: tab.id, text: "!" }).catch(() => undefined);
+    await setActionStatus(tab.id, "attention").catch(() => undefined);
   }
   if (typeof chrome.action.openPopup === "function") {
     await chrome.action.openPopup(
@@ -815,7 +840,7 @@ async function toggleTab(tab = null) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
-      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"],
+      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"],
     });
     response = await chrome.tabs.sendMessage(target.id, { type: "VIBINK_TOGGLE" });
   }

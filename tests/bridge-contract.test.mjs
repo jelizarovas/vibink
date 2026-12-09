@@ -40,6 +40,7 @@ const EXPECTED_TOOLS = [
   "vibink_record_learning",
   "vibink_suggest_copy",
   "vibink_get_view",
+  "vibink_export_capture",
   "vibink_record_issue",
   "vibink_list_issues",
   "vibink_read_issue",
@@ -539,7 +540,7 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.match(background, /disableActiveOverlay\(true, \{ requireBridgeClear: true \}\)/);
   assert.match(background, /cleared\.ignoredAsStale/);
   assert.match(background, /type: "VIBINK_DISABLE",[\s\S]{0,160}pageInstanceId:[\s\S]{0,100}activationEpoch:/);
-  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "walkthrough\.js", "copy-preview\.js", "content\.js"\]/);
+  assert.match(background, /files: \["compat\.js", "lifecycle\.js", "selection\.js", "performance\.js", "review\.js", "walkthrough\.js", "copy-preview\.js", "capture-controls\.js", "content\.js"\]/);
   assert.doesNotMatch(background, /startsWith\("10\."\)|startsWith\("192\.168\."\)/);
   assert.match(content, /pageInstanceId: state\.pageInstanceId/);
   assert.match(content, /captureConsented: Boolean\(state\.captureDataUrl\)/);
@@ -629,7 +630,8 @@ test("content state clears privacy-bound context and preserves host-page interac
   assert.equal(epochScopedBridgeRequestCount, bridgeRequestCount);
   assert.match(content, /activationEpoch: 0/);
   assert.match(content, /activationEpoch: state\.activationEpoch,[\s\S]{0,100}sequence: state\.sequence/);
-  assert.match(walkthrough, /type: "VIBINK_CAPTURE"[\s\S]{0,100}activationEpoch: state\.activationEpoch/);
+  const captureControls = await readFile(new URL("../extension/capture-controls.js", import.meta.url), "utf8");
+  assert.match(captureControls, /type:"VIBINK_CAPTURE"[\s\S]{0,100}activationEpoch:state\.activationEpoch/);
   assert.match(content, /state\.activationEpoch = activationEpoch/);
   assert.match(content, /type: "VIBINK_STATE_CHANGED"[\s\S]{0,120}activationEpoch,[\s\S]{0,60}enabled: false/);
 });
