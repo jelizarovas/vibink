@@ -1,6 +1,6 @@
 (() => {
   if (globalThis.__VIBINK_WALKTHROUGH__) return;
-  function create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable, iconSvg }) {
+  function create({ state, toolbar, areaActions, selectionHover, resizeHandles, send, pageState, publishState, clearMarks, selectTool, showToast, isEditable, iconSvg, captureView }) {
     let session = null, recording = false, gif = null, busy = false, lastCommand = null, pointer = null;
     let startPromise = null, heartbeat = null, keyDown = null, lastPointerAt = 0, invalidation = 0;
     let recordingArea = null;
@@ -148,18 +148,16 @@
           if (gif && gif.area !== JSON.stringify(state.areaSelection?.rect)) {
             await post({ error: "The GIF belongs to the previous selected area. Restore that area or replace the GIF before saving this issue." }); return;
           }
-          toolbar.style.visibility = "hidden"; areaActions.style.visibility = "hidden";
-          if (selectionHover) selectionHover.style.visibility = "hidden";
-          if (resizeHandles) resizeHandles.style.visibility = "hidden";
-          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const captured = await send({ type: "VIBINK_CAPTURE", pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch });
-          if (!captured.ok) { await post({ error: captured.error || "Capture failed." }); return; }
+          const rect = command.options?.rect || (command.options?.region === "area" || command.options?.region === "auto" ? state.areaSelection?.rect : null);
+          if (command.options?.region === "area" && !rect) { await post({ error: "Select a capture area first." }); return; }
+          const captureDataUrl = await captureView(rect || null, matches);
           if (!matches()) { await post({ error: "Page or selection changed during capture. Marks were kept." }); return; }
-          const result = await post({ captureDataUrl: captured.dataUrl, recordingDataUrl: gif?.dataUrl || null });
+          const result = await post({ captureDataUrl, recordingDataUrl: gif?.dataUrl || null });
           if (result.ok) lastCommand = command.id;
           else showToast(result.error || "Issue capture was not accepted; marks were kept.");
         }
-      } finally { toolbar.style.visibility = ""; areaActions.style.visibility = ""; if (selectionHover) selectionHover.style.visibility = ""; if (resizeHandles) resizeHandles.style.visibility = ""; busy = false; }
+      } catch (error) { await post({ error: error.message || "Capture failed." }); }
+      finally { busy = false; }
     }
     refresh();
     return {

@@ -55,7 +55,7 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
   await page.waitForTimeout(550); // captureVisibleTab allows at most two calls per second.
   await clickShadow(page,cdp,"data-area-action","copy");
-  await eventually(async () => inspect("class","vb-toast",function () {return this.textContent;}), text => text==="Selected area copied.", "selected image copied");
+  await eventually(async () => inspect("class","vb-toast",function () {return this.textContent;}), text => text==="Selected area copied and available to your agent.", "selected image copied and shared");
   const copied = await page.evaluate(async () => {
     const items=await navigator.clipboard.read(); const blob=await items[0].getType("image/png");
     const image=await createImageBitmap(blob);
@@ -67,6 +67,22 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   assert.ok(copied.corner.slice(0,3).every(channel => channel >= 250)); assert.equal(copied.corner[3],255); // Native capture uses JPEG.
   await page.evaluate(() => document.querySelector("#snapshot-fixture").remove());
   report.checks.push("Selected-area Snapshot downloaded a 500x320 PNG; Copy wrote a verified 500x320 PNG to the clipboard.");
+  const shared = await snapshot();
+  assert.ok(shared.browser.capture?.id, "Owner area capture has an agent-readable identity");
+  const handoff = await tool("vibink_export_capture", { capture_id:shared.browser.capture.id });
+  const handoffBytes = await readFile(handoff.path);
+  assert.equal(handoffBytes.readUInt32BE(16),500); assert.equal(handoffBytes.readUInt32BE(20),320);
+  await page.mouse.move(350,260); await page.mouse.down(); await page.mouse.move(390,300,{steps:5}); await page.mouse.up();
+  await eventually(snapshot, state => !state.browser.drawing && Math.abs(state.browser.areaSelection.rect.x * 1280 - 140) < 1, "move existing capture area");
+  await page.mouse.move(640,460); await page.mouse.down(); await page.mouse.move(680,500,{steps:5}); await page.mouse.up();
+  await eventually(snapshot, state => !state.browser.drawing && Math.abs(state.browser.areaSelection.rect.width * 1280 - 540) < 1, "resize existing capture area");
+  await clickShadow(page,cdp,"data-handle","move"); await page.keyboard.press("ArrowLeft");
+  await eventually(snapshot, state => Math.abs(state.browser.areaSelection.rect.x * 1280 - 139) < 1, "keyboard adjusts capture area");
+  await page.waitForTimeout(550);
+  const areaView = await tool("vibink_get_view", { region:"area" });
+  assert.ok(Math.abs(areaView.captureRect.width * 1280 - 540) < 1);
+  assert.ok(areaView.captureId);
+  report.checks.push("Existing area moves, resizes and accepts keyboard edits; fresh agent views crop it and explicit handoff exports the owner's exact PNG.");
   // Clear selection through the contextual control, then exercise viewport edges.
   await clickShadow(page,cdp,"data-area-action","close");
   await eventually(snapshot,state => !state.browser.areaSelection,"contextual Close clears selection");

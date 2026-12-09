@@ -19,7 +19,7 @@ function gestureHarness() {
     draft: { type: "eraser", changed: false },
   };
   const context = vm.createContext({ copyPreview:null,
-    state, handlers, publishes: 0,
+    state, handlers, publishes: 0, captureControls: { dragging:false },
     window: { innerWidth: 1000, innerHeight: 800, addEventListener: (name, fn) => { handlers[name] = fn; } },
     location: { origin: "https://example.test" },
     canvas: { hasPointerCapture: () => false },

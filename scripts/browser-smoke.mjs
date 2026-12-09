@@ -151,7 +151,7 @@ async function existingChromium() {
 }
 
 try {
-  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "content.js"]) await access(join(project, "extension", name));
+  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"]) await access(join(project, "extension", name));
   const fixture = await readFile(join(project, "tests", "browser-smoke", "fixture.html"));
   server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": request.url === "/favicon.ico" ? "image/x-icon" : "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -167,6 +167,16 @@ try {
   context.on("weberror", (event) => errors.push(String(event.error()?.message || "Browser error").slice(0, 240)));
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 10000 });
   const extensionId = new URL(worker.url()).hostname;
+  await worker.evaluate(() => {
+    const setIcon = chrome.action.setIcon.bind(chrome.action);
+    chrome.action.setIcon = async details => {
+      const result = await setIcon(details);
+      globalThis.__VIBINK_TEST_ACTION_ICON__ = details.imageData
+        ? { tabId:details.tabId, pixels:Array.from(details.imageData[32].data), size:32 }
+        : { tabId:details.tabId, path:details.path };
+      return result;
+    };
+  });
   const { baseUrl, tool } = await startBridge(extensionId);
   const info = await tool("vibink_connection_info");
   const page = await context.newPage();
@@ -225,6 +235,25 @@ try {
   const snapshot = () => tool("vibink_get_state");
   await eventually(snapshot, (state) => state.bridge.browserConnections === 1 && state.browser.viewport?.width > 0, "authenticated HTTP injection");
   report.checks.push("Real extension source injected into the HTTP fixture and published authenticated viewport context.");
+  const actionIcon = await eventually(() => worker.evaluate(() => globalThis.__VIBINK_TEST_ACTION_ICON__), value => Boolean(value?.pixels), "active corner status icon");
+  assert.equal(await worker.evaluate(tabId => chrome.action.getBadgeText({ tabId }), actionIcon.tabId), "");
+  let greenPixels = 0;
+  for (let offset = 0; offset < actionIcon.pixels.length; offset += 4) {
+    const [r,g,b,a] = actionIcon.pixels.slice(offset,offset+4);
+    if (a > 128 && r < 80 && g > 150 && b < 150) {
+      greenPixels++;
+      const pixel = offset / 4;
+      assert.ok(pixel % 32 >= 23 && Math.floor(pixel / 32) < 9, "Status dot must stay tucked at the tile's top-right corner");
+    }
+  }
+  assert.ok(greenPixels > 0);
+  const iconPng = await page.evaluate(({pixels,size}) => {
+    const canvas = document.createElement("canvas"); canvas.width = size; canvas.height = size;
+    canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(pixels),size,size),0,0);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, actionIcon);
+  await writeFile(join(artifacts,"action-active-icon.png"),Buffer.from(iconPng,"base64"));
+  report.checks.push("The Chrome action uses no text badge; its green notification dot sits against the tile's top-right corner, clear of the white mark.");
   const cdp = await context.newCDPSession(page);
   const setZoom = (factor) => worker.evaluate(async ({ url, factor }) => {
     const tabs = await chrome.tabs.query({});

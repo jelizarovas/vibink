@@ -1,13 +1,13 @@
 # Vibink privacy and data handling
 
-Vibink is designed to communicate visual intent without building a record of browsing activity. Its browser transport and bridge are local, collection is user-activated, and page-derived state is ephemeral unless the owner enables walkthrough evidence recording.
+Vibink is designed to communicate visual intent without building a record of browsing activity. Its browser transport and bridge are local, collection is user-activated, and page-derived state is ephemeral except for explicit walkthrough evidence and temporary delegation exports.
 
 ## Core commitments
 
 - No Vibink cloud service, Firebase project, Redis relay, hosted database, analytics pipeline, ad tracking, or voice backend.
 - No Vibink account and no background browsing-history collection.
 - No voice capture, proxy, transcript, or recording. Voice stays native to Codex.
-- No durable storage of page-derived data outside the explicit walkthrough issue-evidence exception described below. Diagnostics and voice are never saved; structured form values are never read. Images still require an owner sensitivity check.
+- No durable storage of page-derived data outside explicit walkthrough issue evidence and time-limited capture exports for owner-authorized delegation. Diagnostics and voice are never saved; structured form values are never read. Images still require an owner sensitivity check.
 - No automatic persistence of page state, captures, voice or transcripts, selections, annotations, or diagnostics into the repository brain.
 - No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context.
 - Opening the toolbar enables on-demand current-visible-tab sharing; hiding it stops sharing. Area recording and diagnostics require separate actions.
@@ -26,6 +26,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 | Live CSS draft | Owner adjusts the CSS panel | Same bounded deltas, previewing until Send | Paired task only; no source mutation |
 | Legacy handwriting metadata | Older compatible extension only; Write is retired from the current extension | Target, mode, status, and stroke count only | Local bridge; transcription text excluded |
 | Screenshot | Toolbar-open Share view or area Snapshot/Copy | One-shot capture expires; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
+| Capture handoff | Explicit `vibink_export_capture` for authorized delegation | Private temporary file, four maximum, 3 MiB each; expires in 30 minutes or on bridge shutdown | Local path returned only to requesting agent; shared with another chat only within the owner's authorization |
 | Diagnostics | Separate diagnostics opt-in | Bounded current session | Codex only when explicitly retrieved |
 | Pairing/session credentials | During an active local session | Session-scoped memory only | Extension and local bridge |
 | Extension preferences | When the user changes settings | `chrome.storage.local` | This browser profile only |
@@ -115,3 +116,5 @@ Any proposal for cloud sync, shared remote sessions, telemetry, automatic or pag
 ## Walkthrough issue intake
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). Recording issue evidence still requires an explicit record-issue action, separately from on-demand viewing, one-shot Capture and repository brain learnings.
+
+Explicit capture handoffs save only the image outside repositories. Their paths and bytes never appear in MCP state summaries. These exports remain available for the delegated task after toolbar close or disconnect until their expiry or bridge shutdown; disconnect still clears the live session and in-memory capture. Already retrieved images cannot be withdrawn from another chat. A crash or forced process termination can leave temporary files under the operating system's temporary directory; remove the corresponding `vibink-handoff-*` directory locally when no longer needed.
