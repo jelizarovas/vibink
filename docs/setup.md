@@ -190,6 +190,14 @@ For an authorized workflow publication, the package job records the exact tagged
 - **Capture was discarded:** return to the intended visible tab with its toolbar open and retry the agent view or selected-area Snapshot without switching tabs or changing page context during capture.
 - **Marks point to stale content:** reload/reselect after navigation, resize, or scroll; Vibink intentionally invalidates old spatial context.
 
+## Reuse an established connection
+
+The five-minute PIN is only for initial pairing. The endpoint is remembered; the paired credential stays in extension session storage for up to eight hours. Ordinary refreshes, hard refreshes and brief transport failures reuse that session. During a transient drop, leave the Connection string field empty and press Connect to retry the saved session; the toolbar and open popup also retry automatically. Paste a new connection string only to deliberately update the endpoint or establish a genuinely new pairing.
+
+Close/Hide stops sharing but keeps pairing. Explicit Disconnect revokes it. A bridge restart, expired/revoked session or loss of extension session storage requires a fresh pairing; an expired initial PIN alone does not. Credentials are not saved durably. Recovery targets the saved endpoint and does not discover, switch to or revoke another chat's bridge.
+
+For agents, `browserConnections` counts pages currently sharing, not authenticated pairings. Check `bridge.pairingActive` in state (or `pairingActive` in connection info) before suggesting another PIN. Zero sharing pages with active pairing calls for reopening the toolbar or waiting for reload/transport recovery.
+
 ## Walkthrough issue intake
 
 Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). Issue recording is a separate explicit action from ordinary Share view and repository brain learnings.

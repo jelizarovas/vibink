@@ -139,7 +139,7 @@ test("warm context is cached by event updates and a bounded four-second heartbea
   assert.match(content, /parentPath: describeParentPath\(element\)/);
   assert.match(content, /classHints: boundedHints/);
   assert.match(content, /\["padding", 60\]/);
-  assert.match(content, /if \(!state\.enabled\) return;\s*void publishState\(\);\s*\}, 4000\)/);
+  assert.match(content, /if \(!state\.enabled\) return;\s*if \(walkthrough && !walkthrough\.summary\(\)\) void walkthrough\.start\(\);\s*else void publishState\(\);\s*\}, 4000\)/);
   assert.match(content, /function refreshSelectedTarget\(\)[\s\S]*state\.sequence \+= 1/);
   assert.match(bridge, /sequence === browserState\.sequence[\s\S]*receivedAt/);
   assert.match(bridge, /function warmContextReadiness\(now = Date\.now\(\)\)/);

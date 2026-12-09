@@ -98,7 +98,7 @@
       if (session !== startedSession) return;
       if (!result.ok) {
         session = null; state.sequence++; refresh();
-        showToast("Sharing could not start. Reconnect and reopen the toolbar.");
+        // The enabled toolbar heartbeat retries sharing with the existing pairing.
       }
     }
     window.addEventListener("pointermove", (event) => {

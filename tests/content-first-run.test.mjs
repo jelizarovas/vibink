@@ -7,8 +7,8 @@ test("the in-page toolbar explains hide, disconnect, and Surface Hub recovery", 
 
   assert.match(content, /title='Hide toolbar and stop sharing'/);
   assert.match(content, /aria-label='Hide toolbar and stop sharing'/);
-  assert.match(content, /const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect\."/);
-  assert.match(content, /Click the Vibink extension icon to reconnect/);
+  assert.match(content, /const DISCONNECTED_STATUS = "Waiting for the local bridge\. Reconnecting automatically\."/);
+  assert.match(content, /will reconnect automatically/);
   assert.match(content, /if \(wasConnected\) \{[\s\S]{0,220}showToast\(/);
   assert.match(content, /if \(!wasConnected\) statusText\.textContent = normalStatus\(\)/);
   assert.match(content, /state\.assistantMessage = message/);

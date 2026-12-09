@@ -97,7 +97,7 @@
   const DEFAULT_STATUS = "Select or annotate the page.";
   let walkthrough = null;
   let copyPreview = null;
-  const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect.";
+  const DISCONNECTED_STATUS = "Waiting for the local bridge. Reconnecting automatically.";
 
   const state = {
     request: null,
@@ -1231,7 +1231,7 @@
     state.bridgeConnected = nextConnected;
     if (!nextConnected) copyPreview?.reset();
     bridgeDot.dataset.connected = String(nextConnected);
-    bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Vibink bridge disconnected";
+    bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Waiting for the local bridge; reconnecting automatically";
     bridgeDot.setAttribute("aria-label", bridgeDot.title);
 
     if (nextConnected) {
@@ -1242,7 +1242,7 @@
     statusText.textContent = DISCONNECTED_STATUS;
     if (wasConnected) {
       showToast(
-        "Vibink lost the local bridge. Click the Vibink extension icon to reconnect."
+        "Vibink is waiting for the local bridge and will reconnect automatically."
           + (diagnosticsWereEnabled ? " Diagnostics sharing stopped." : ""),
         5200,
       );
@@ -3974,7 +3974,7 @@
       await walkthrough?.start();
       schedulePublish();
       void pollFeedback();
-      showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Vibink is live.");
+      showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Toolbar open. Reconnecting to your agent.");
     } else {
       cancelEraserHold(); resetEraserMeter();
       walkthrough?.stop();
@@ -4257,7 +4257,8 @@
   setInterval(handleNavigationChange, 250);
   setInterval(() => {
     if (!state.enabled) return;
-    void publishState();
+    if (walkthrough && !walkthrough.summary()) void walkthrough.start();
+    else void publishState();
   }, 4000);
   setInterval(() => {
     if (!state.enabled || (!state.selectedTarget && !state.areaSelection && !selectedAnnotationIds.size && !state.pendingSelectionInvalidation)) return;
