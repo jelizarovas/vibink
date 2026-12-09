@@ -62,6 +62,65 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   const nativeHandoff=await tool("vibink_export_capture",{capture_id:nativeMeta.captureId});
   assert.deepEqual(await readFile(nativeHandoff.path),nativeBytes);
   await writeFile(join(artifacts,"agent-area-proof.json"),JSON.stringify({captureRect:nativeMeta.captureRect,width:640,height:270,mimeType:nativeImage.mimeType,observations,audioNodes,exportMatchesMcpImage:true},null,2));
+  // Both owner ink and assistant arrows must survive the native crop/export.
+  await clickShadow(page,cdp,"data-tool","pen");
+  await page.mouse.move(400,360); await page.mouse.down(); await page.mouse.move(700,360,{steps:12}); await page.mouse.up();
+  const inkState=await eventually(snapshot,state=>state.browser.annotations.length===1 && !state.browser.drawing,"owner ink committed");
+  const inkColor=inkState.browser.annotations[0].color;
+  await clickShadow(page,cdp,"data-tool","hand");
+  const annotationRequest=(await tool("vibink_begin_request")).request.requestId;
+  await tool("vibink_draw",{request_id:annotationRequest,annotations:[{type:"arrow",x:400/1280,y:420/900,x2:800/1280,y2:420/900,color:"#fb7185",width:8}]});
+  await eventually(()=>inspect("class","vb-canvas",function () {
+    const pixels=this.getContext("2d").getImageData(0,0,this.width,this.height).data;
+    let count=0; for(let i=0;i<pixels.length;i+=4) if(pixels[i]>210 && pixels[i+1]>70 && pixels[i+1]<160 && pixels[i+2]>90 && pixels[i+2]<180 && pixels[i+3]>150) count++;
+    return count;
+  }),count=>count>100,"assistant arrow rendered before capture");
+  await page.waitForTimeout(550);
+  const annotated=await tool.raw("vibink_get_view",{rect:{x:.25,y:.25,width:.5,height:.3}});
+  const annotatedMeta=JSON.parse(annotated.content.find(block=>block.type==="text").text);
+  const annotatedImage=annotated.content.find(block=>block.type==="image");
+  const annotatedBytes=Buffer.from(annotatedImage.data,"base64");
+  const imageStats=await page.evaluate(async ({image,inkColor})=>{
+    const bitmap=new Image(); bitmap.src=`data:${image.mimeType};base64,${image.data}`; await bitmap.decode();
+    const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext("2d");ctx.drawImage(bitmap,0,0);
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const bounds=color=>{
+      const rgb=color.match(/[a-f\d]{2}/gi).map(channel=>parseInt(channel,16));
+      const out={count:0,minX:canvas.width,maxX:0,minY:canvas.height,maxY:0};
+      for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++) {
+        const at=(y*canvas.width+x)*4;
+        if(rgb.every((channel,index)=>Math.abs(pixels[at+index]-channel)<45)) {
+          out.count++;out.minX=Math.min(out.minX,x);out.maxX=Math.max(out.maxX,x);out.minY=Math.min(out.minY,y);out.maxY=Math.max(out.maxY,y);
+        }
+      }
+      return out;
+    };
+    return {width:bitmap.width,height:bitmap.height,owner:bounds(inkColor),assistant:bounds("#fb7185")};
+  },{image:annotatedImage,inkColor});
+  assert.equal(imageStats.width,640);assert.equal(imageStats.height,270);
+  for(const [name,endX,lineY,padding] of [["owner",380,135,5],["assistant",480,195,28]]) {
+    const bounds=imageStats[name];assert.ok(bounds.count>150,`${name} drawing missing: ${JSON.stringify(imageStats)}`);
+    assert.ok(Math.abs(bounds.minX-80)<=padding && Math.abs(bounds.maxX-endX)<=padding,JSON.stringify(bounds));
+    assert.ok(bounds.minY>=lineY-padding && bounds.maxY<=lineY+padding,JSON.stringify(bounds));
+  }
+  const annotatedHandoff=await tool("vibink_export_capture",{capture_id:annotatedMeta.captureId});
+  assert.deepEqual(await readFile(annotatedHandoff.path),annotatedBytes);
+  await writeFile(join(artifacts,"annotated-area.png"),annotatedBytes);
+  await writeFile(join(artifacts,"annotated-area-proof.json"),JSON.stringify(imageStats,null,2));
+  await page.waitForTimeout(550);
+  const viewportImage=(await tool.raw("vibink_get_view",{region:"viewport"})).content.find(block=>block.type==="image");
+  const toolbarPixel=await page.evaluate(async image=>{
+    const bitmap=new Image();bitmap.src=`data:${image.mimeType};base64,${image.data}`;await bitmap.decode();
+    const canvas=document.createElement("canvas");canvas.width=bitmap.width;canvas.height=bitmap.height;
+    const ctx=canvas.getContext("2d");ctx.drawImage(bitmap,0,0);
+    return [...ctx.getImageData(1180,100,1,1).data];
+  },viewportImage);
+  assert.ok(toolbarPixel.slice(0,3).every(channel=>channel>230),`Toolbar chrome leaked into capture: ${toolbarPixel}`);
+  await tool("vibink_clear_feedback",{request_id:annotationRequest});
+  await clickShadow(page,cdp,"data-action","undo");
+  await eventually(snapshot,state=>state.browser.annotations.length===0,"owner ink restored after capture test");
+  report.checks.push("Native cropped image contains owner ink and assistant arrow at their exact crop-relative positions; exported PNG matches every returned byte; viewport capture excludes toolbar chrome.");
   await page.evaluate(() => document.querySelector("#agent-area-fixture").remove());
   assert.equal((await snapshot()).browser.areaSelection,null);
   report.checks.push("Agent requested a named fixture pane with normalized rect and no selection; MCP returned a native 640x270 PNG, visible matching outline/flash and WebAudio shutter source, and exported exactly the returned image bytes. Physical speaker output was not measured.");

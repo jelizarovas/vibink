@@ -621,6 +621,7 @@
     ".vb-area-actions .vb-action{transition:background-color .14s}.vb-area-actions .vb-action:focus-visible{outline:none;background:#a88ac8;color:#17111f}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:translateY(2px)}",
     "@media(prefers-reduced-motion:reduce){.vb-area-actions .vb-action{transition:none}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:none}}",
     ":host([data-vibink-snapshot]) *{visibility:hidden!important}",
+    ":host([data-vibink-snapshot]) .vb-canvas{visibility:visible!important}",
     ".vb-panel{position:fixed;z-index:5;width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;pointer-events:auto;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:radial-gradient(ellipse at top right,#322042,transparent 65%),#0d0a13;box-shadow:0 18px 48px rgba(0,0,0,.38);color:#fafafa}",
     ".vb-panel[hidden]{display:none}",
     ".vb-panel-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0;border-bottom:1px solid #47394f;cursor:grab;touch-action:none}",
@@ -2117,6 +2118,9 @@
           }
         } finally { context = visibleContext; }
       });
+    // Keep committed visible ink in screenshots, without selection outlines,
+    // handles, hover targets or an unfinished drawing gesture.
+    if (host.hasAttribute("data-vibink-snapshot")) return;
     if (state.draft?.type === "annotation-move") {
       state.draft.movedItems.forEach(drawAnnotation);
     } else if (state.draft?.type === "selection" && state.draft.dragging) {
@@ -3933,7 +3937,8 @@
     return runStateChange(task);
   }
 
-  async function applyEnabled(enabled) {
+  async function applyEnabled(enabled, restoreOwner = null) {
+    if (restoreOwner) clearViewportBoundState();
     state.enabled = Boolean(enabled);
     state.sequence += 1;
     if (state.enabled) {
@@ -3946,11 +3951,17 @@
         type: "VIBINK_STATE_CHANGED",
         pageInstanceId: state.pageInstanceId,
         enabled: true,
+        restoreOwner,
       });
       if (!registration.ok) {
         state.enabled = false;
         host.style.display = "none";
         throw new Error(registration.error || "Vibink could not activate this page.");
+      }
+      if (registration.active === false) {
+        state.enabled = false;
+        host.style.display = "none";
+        return { ok: true, enabled: false, ignored: true };
       }
       const activationEpoch = Number(registration.activationEpoch);
       if (!Number.isSafeInteger(activationEpoch) || activationEpoch < 1) {
@@ -3997,6 +4008,15 @@
     return queueStateChange(() => applyEnabled(!state.enabled));
   }
 
+  function restoreFromBackground(message) {
+    return queueStateChange(() => {
+      if (state.enabled && !sameOwner(
+        { pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch }, message.owner,
+      )) return { ok: true, enabled: true, ignored: true };
+      return applyEnabled(true, message.owner);
+    });
+  }
+
   function disableFromBackground(message) {
     return queueStateChange(() => {
       if (!sameOwner(
@@ -4012,6 +4032,8 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const action = message?.type === "VIBINK_TOGGLE"
       ? toggle()
+      : message?.type === "VIBINK_RESTORE"
+        ? restoreFromBackground(message)
       : message?.type === "VIBINK_DISABLE"
         ? disableFromBackground(message)
         : null;
@@ -4023,13 +4045,16 @@
   });
 
   function eventTargetsEditableControl(event) {
-    return event.composedPath().some((node) => (
+    const editable = (node) => (
       node instanceof Element
       && (
         node.matches("input, textarea, select, [role='textbox']")
         || node.isContentEditable
       )
-    ));
+    );
+    // Window-level composedPath hides descendants of this closed shadow root.
+    // Check its focused input directly so tool shortcuts cannot eat note text.
+    return editable(shadow.activeElement) || event.composedPath().some(editable);
   }
 
   function overlayIsVisible() {
@@ -4055,6 +4080,14 @@
     enqueueMicrotask(() => {
       overlayCheckQueued = false;
       if (!state.enabled || overlayShutdownPending || drawingPointerId !== null) return;
+      if (!host.isConnected && document.documentElement?.isConnected) {
+        // Development DOM replacement can remove the host without an owner
+        // close. Restore the enabled toolbar, but invalidate old geometry.
+        document.documentElement.append(host);
+        advanceContext({ preserveSelection: true });
+        resizeCanvas();
+        schedulePublish();
+      }
       if (overlayIsVisible()) {
         overlayIntegrityFailures = 0;
         return;

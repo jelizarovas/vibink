@@ -84,6 +84,8 @@ Multiple open Codex tasks each start their own private bridge. The first normall
 
 The toolbar X means **Hide toolbar — still connected**. Hiding clears the visible, viewport-bound context but preserves the paired task session. Use the prominent Disconnect action in Vibink's management card when the task should lose access entirely.
 
+An enabled toolbar restores automatically after a refresh or development reload in the same tab and origin. Pairing and saved control preferences survive; old drawings, capture areas, screenshots and spatial feedback are cleared because the page may have changed. Hot DOM replacement keeps the toolbar open and invalidates stale geometry. Explicit Hide/Close stays off after reload. Navigation to a different origin requires a fresh extension click.
+
 Opening the toolbar enables Share view: the paired agent may request fresh visible-tab or bounded-area screenshots while it stays open. Hiding or closing the toolbar stops sharing. There is no separate Capture button or sharing toggle. Area recording and diagnostics each require their own explicit action.
 
 ## Assistant suggestions

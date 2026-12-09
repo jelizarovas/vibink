@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate }) {
+export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reloadReview, reactivate }) {
   async function inspect(attribute, value, fn, args = []) {
     const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
     const node = findNode(root, attribute, value);
@@ -537,7 +537,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
     await drag(150,500,300,550);
     await eventually(snapshot,s=>s.browser.annotations.at(-1)?.type===drawingTool && s.browser.annotations.at(-1)?.width===thickness,`${drawingTool} stroke thickness published`);
   }
-  await page.reload(); assert.equal((await reactivate()).ok,true);
+  await reloadReview();
   await eventually(snapshot,state => state.browser.enabled,"restore after preference reload");
   assert.equal((await toolDots()).find(d=>d.tool==='pen').color,'#34d399',"saved color dot restores before selecting tool");
   await clickShadow(page,cdp,"data-tool","pen"); assert.equal(await selectedColor(),"#34d399");

@@ -8,7 +8,21 @@ const {
   createSerialQueue,
   sameCredential,
   sameOwner,
+  canRestorePage,
+  pageOrigin,
 } = globalThis.__VIBINK_LIFECYCLE__;
+
+test("reload restoration is bound to the exact pending owner and HTTP origin", () => {
+  const expected={tabId:7,pageInstanceId:"page-a",activationEpoch:10,origin:"https://example.test",navigationPending:true};
+  assert.equal(canRestorePage(expected,expected,"https://example.test/new-route?private=omitted"),true);
+  for(const url of ["https://elsewhere.test/","http://example.test/","https://example.test:444/","chrome://settings/","not a url"]) {
+    assert.equal(canRestorePage(expected,expected,url),false);
+  }
+  for(const current of [null,{...expected,navigationPending:false},{...expected,tabId:8},{...expected,activationEpoch:11},{...expected,pageInstanceId:"page-b"}]) {
+    assert.equal(Boolean(canRestorePage(current,expected,"https://example.test/")),false);
+  }
+  assert.equal(pageOrigin("https://example.test/path?secret=value#fragment"),"https://example.test");
+});
 
 test("a stale response cannot clear a successor credential", () => {
   const successor = { token: "token-b" };

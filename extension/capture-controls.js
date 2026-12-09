@@ -111,10 +111,11 @@
         host.setAttribute("data-vibink-snapshot", "");
         let result;
         try {
+          render();
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           if (!matches()) throw new Error("Page or selection changed before capture.");
           result = await send({ type:"VIBINK_CAPTURE", pageInstanceId:state.pageInstanceId, activationEpoch:state.activationEpoch });
-        } finally { host.removeAttribute("data-vibink-snapshot"); }
+        } finally { host.removeAttribute("data-vibink-snapshot"); render(); }
         if (!result.ok) throw new Error(result.error || "Screenshot failed.");
         if (!matches()) throw new Error("Page or selection changed during capture.");
         let dataUrl = result.dataUrl;
