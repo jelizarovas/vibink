@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifySelectionOutline } from "./selection-browser-checks.mjs";
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -130,8 +131,12 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   let noArea = await eventually(snapshot, (state) => state.browser.tool === "select", "shortcut selects area tool");
   assert.equal(noArea.browser.walkthrough.recording, false);
   report.checks.push("Popup shortcut preference persists; changing it updates the already-open overlay without reinjection. Disabled tilde does nothing; re-enabling restores area selection.");
-  await page.mouse.move(100, 100); await page.mouse.down(); await page.mouse.move(600, 420, { steps: 5 }); await page.mouse.up();
+  await page.mouse.move(100, 100); await page.mouse.down(); await page.mouse.move(600, 420, { steps: 5 });
+  await page.waitForTimeout(40);
+  await verifySelectionOutline({page,cdp,findNode,rect:{x:100,y:100,width:500,height:320},label:"draft-area",artifacts,report,animate:false});
+  await page.mouse.up();
   await eventually(snapshot, (state) => Boolean(state.browser.areaSelection), "recording area selection");
+  await verifySelectionOutline({page,cdp,findNode,rect:{x:100,y:100,width:500,height:320},label:"area",artifacts,report});
   const areaBar = await inspect("class", "vb-area-actions", function () {
     const r=this.getBoundingClientRect(); return {hidden:this.hidden,x:r.x,y:r.y,right:r.right,bottom:r.bottom,buttons:this.querySelectorAll("button").length};
   });

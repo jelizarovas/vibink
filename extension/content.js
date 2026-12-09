@@ -13,6 +13,7 @@
   const selectionTracker = globalThis.__VIBINK_SELECTION__.createSelectionTracker();
   const localMetrics = globalThis.__VIBINK_PERFORMANCE__.createMetrics();
   const inkCache = globalThis.__VIBINK_PERFORMANCE__.createInkCache(() => document.createElement("canvas"));
+  const SELECTION_COLOR = "#8b5cf6";
 
   const TOOL_META = {
     hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "H" },
@@ -541,6 +542,7 @@
   host.id = "vibink-" + randomUuid();
   host.setAttribute("data-vibink", "overlay");
   host.style.display = "none";
+  host.style.setProperty("--vb-selection-color", SELECTION_COLOR);
   document.documentElement.append(host);
   const shadow = host.attachShadow({ mode: "closed" });
 
@@ -553,8 +555,8 @@
     ".vb-assistant-overlay img{display:block;width:100%;height:100%;pointer-events:none;user-select:none}",
     ".vb-assistant-overlay-label{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:3px 5px;border-radius:5px;background:rgba(17,17,19,.88);color:#fafafa;font:600 10px/1.25 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}",
     ".vb-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none;touch-action:none}",
-    ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none;opacity:.16}.vb-select-hover[hidden]{display:none}",
-    ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:1px solid #fff;border-radius:2px;background:#362449;box-sizing:border-box;transition:background-color .12s}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{background:#c4b5fd}.vb-resize-handle:focus-visible{outline:none}.vb-resize-handle:active::after{background:#fff}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
+    ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none}.vb-select-hover[hidden]{display:none}",
+    ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:2px solid var(--vb-selection-color);border-radius:2px;background:transparent;box-sizing:border-box}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{outline:1px solid var(--vb-selection-color);outline-offset:2px}.vb-resize-handle:focus-visible{outline:2px solid var(--vb-selection-color);outline-offset:-2px}.vb-resize-handle:active::after{outline:2px solid var(--vb-selection-color)}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
     ".vb-proposal-layer{position:fixed;inset:0;z-index:2;pointer-events:none}",
     ".vb-proposal{position:absolute;min-width:88px;min-height:72px;border:2px dashed var(--proposal-color,#a78bfa);border-radius:12px;background:rgba(109,40,217,.14);box-shadow:0 0 0 1px rgba(10,10,12,.7),0 0 28px rgba(167,139,250,.28);pointer-events:auto;touch-action:none;animation:vb-proposal-pulse 1.8s ease-in-out infinite}",
     ".vb-proposal[hidden]{display:none}",
@@ -725,8 +727,9 @@
       context = selectionHover.getContext("2d");
       try {
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        context.shadowColor = "#fff"; context.shadowBlur = 2;
-        drawAnnotation({ ...annotation, color: "#ffffff", opacity: 1, width: Number(annotation.width || 3) + 1 });
+        const { left, right, top, bottom } = annotationBounds(annotation);
+        const padding = Math.max(6, Number(annotation.width || 3) / 2 + 3);
+        strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2);
       } finally { context = visibleContext; }
       selectionHover.dataset.annotationId = annotation.id;
       selectionHover.hidden = false;
@@ -1787,9 +1790,7 @@
     if (!selected.length) return;
     const { left, right, top, bottom } = selectionBounds(selected);
     const padding = Math.max(6, ...selected.map(item => Number(item.width || 3) / 2 + 3));
-    context.save(); context.strokeStyle = "#fff"; context.lineWidth = 1.5; context.setLineDash([4, 4]);
-    context.strokeRect(left - padding, top - padding, Math.max(1, right - left) + padding * 2, Math.max(1, bottom - top) + padding * 2);
-    context.restore();
+    strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2);
     const endpoints = selected.length === 1 && ["arrow", "ruler", "laser"].includes(selected[0].type);
     const positions = endpoints ? { start: pixel(annotationStart(selected[0])), end: pixel(annotationEnd(selected[0])) } : {
       nw: {x:left-padding,y:top-padding}, ne: {x:right+padding,y:top-padding}, sw: {x:left-padding,y:bottom+padding}, se: {x:right+padding,y:bottom+padding},
@@ -1875,49 +1876,30 @@
     context.restore();
   }
 
-  function renderTarget(target) {
-    if (!target?.rect) return;
-    const rect = target.rect;
+  function strokeSelectionOutline(left, top, width, height) {
     context.save();
-    context.strokeStyle = "#34d399";
+    context.strokeStyle = SELECTION_COLOR;
     context.lineWidth = 2;
     context.setLineDash([6, 4]);
     context.lineDashOffset = reducedMotionQuery?.matches ? 0 : selectionDashOffset;
-    context.strokeRect(
-      rect.x * window.innerWidth,
-      rect.y * window.innerHeight,
-      rect.width * window.innerWidth,
-      rect.height * window.innerHeight,
-    );
+    context.strokeRect(left, top, width, height);
     context.restore();
   }
 
-  function renderSelectionArea(areaSelection, draft = false) {
+  function renderTarget(target) {
+    const rect = target?.rect;
+    if (!rect) return;
+    strokeSelectionOutline(rect.x*innerWidth,rect.y*innerHeight,rect.width*innerWidth,rect.height*innerHeight);
+  }
+
+  function renderSelectionArea(areaSelection) {
     const rect = areaSelection?.rect;
     if (!rect) return;
     const left = rect.x * window.innerWidth;
     const top = rect.y * window.innerHeight;
     const width = rect.width * window.innerWidth;
     const height = rect.height * window.innerHeight;
-    context.save();
-    context.fillStyle = draft ? "rgba(56,189,248,.12)" : "rgba(52,211,153,.10)";
-    context.strokeStyle = draft ? "#38bdf8" : "#34d399";
-    context.lineWidth = 2;
-    context.setLineDash([7, 5]);
-    context.lineDashOffset = reducedMotionQuery?.matches ? 0 : selectionDashOffset;
-    context.fillRect(left, top, width, height);
-    context.strokeRect(left, top, width, height);
-    if (!draft) {
-      const label = `AREA · ${areaSelection.candidates?.length || 0}`;
-      context.setLineDash([]);
-      context.font = "700 11px Inter,system-ui,sans-serif";
-      const measured = context.measureText(label).width;
-      context.fillStyle = "rgba(6,78,59,.94)";
-      context.fillRect(left, Math.max(0, top - 22), measured + 14, 20);
-      context.fillStyle = "#ecfdf5";
-      context.fillText(label, left + 7, Math.max(12, top - 8));
-    }
-    context.restore();
+    strokeSelectionOutline(left, top, width, height);
   }
 
   function selectionDraftArea(draft) {
@@ -2130,7 +2112,7 @@
     if (state.draft?.type === "annotation-move") {
       state.draft.movedItems.forEach(drawAnnotation);
     } else if (state.draft?.type === "selection" && state.draft.dragging) {
-      renderSelectionArea(selectionDraftArea(state.draft), true);
+      renderSelectionArea(selectionDraftArea(state.draft));
     } else if (state.draft && state.draft.type !== "eraser") {
       drawAnnotation(state.draft);
     }
@@ -4278,7 +4260,7 @@
     void publishState();
   }, 4000);
   setInterval(() => {
-    if (!state.enabled || (!state.selectedTarget && !state.areaSelection && !state.pendingSelectionInvalidation)) return;
+    if (!state.enabled || (!state.selectedTarget && !state.areaSelection && !selectedAnnotationIds.size && !state.pendingSelectionInvalidation)) return;
     if (drawingPointerId !== null) return;
     if (!reducedMotionQuery?.matches) selectionDashOffset = (selectionDashOffset - 1) % 20;
     const previous = state.selectedTarget?.rect;

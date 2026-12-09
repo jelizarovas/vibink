@@ -104,7 +104,7 @@ test("pen eraser and toolbar Eraser remove only user annotations while touch pas
 
 test("component and area selection toggle off without clearing annotations and use reduced-motion-safe marching dashes", () => {
   const select = between("function chooseTarget", "function openTextEditor");
-  const targetRenderer = between("function renderTarget", "function renderSelectionArea");
+  const outlineRenderer = between("function strokeSelectionOutline", "function renderTarget");
 
   assert.match(select, /candidate === state\.selectedElement/);
   assert.match(select, /clickedInsideSelectedArea/);
@@ -112,7 +112,7 @@ test("component and area selection toggle off without clearing annotations and u
   assert.match(select, /Your annotations are unchanged/);
   assert.doesNotMatch(select, /state\.annotations =/);
   assert.match(content, /prefers-reduced-motion: reduce/);
-  assert.match(targetRenderer, /context\.lineDashOffset = reducedMotionQuery\?\.matches \? 0 : selectionDashOffset/);
+  assert.match(outlineRenderer, /context\.lineDashOffset = reducedMotionQuery\?\.matches \? 0 : selectionDashOffset/);
   assert.match(content, /selectionDashOffset = \(selectionDashOffset - 1\) % 20/);
 });
 

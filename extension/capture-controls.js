@@ -37,8 +37,8 @@
       .vb-capture-editor button{position:absolute;margin:0;border:0;background:transparent;color:#fff;pointer-events:auto;touch-action:none;min-width:0;min-height:0;padding:0}
       .vb-capture-editor [data-handle=move]{inset:0;width:100%;height:100%;cursor:move}
       .vb-capture-editor [data-handle]:not([data-handle=move]){width:44px;height:44px;transform:translate(-50%,-50%)}
-      .vb-capture-editor [data-handle]:not([data-handle=move])::after{content:'';display:block;width:10px;height:10px;margin:auto;background:#34d399;border:2px solid #052e24;box-sizing:border-box}
-      .vb-capture-editor button:focus-visible{outline:2px solid #fff;outline-offset:-3px;background:#34d39933}
+      .vb-capture-editor [data-handle]:not([data-handle=move])::after{content:'';display:block;width:10px;height:10px;margin:auto;background:transparent;border:2px solid var(--vb-selection-color,#8b5cf6);box-sizing:border-box}
+      .vb-capture-editor button:focus-visible{outline:2px solid var(--vb-selection-color,#8b5cf6);outline-offset:-3px;background:transparent}
       .vb-capture-indicator{position:fixed;z-index:2147483647;pointer-events:none;border:3px solid #fbbf24;box-sizing:border-box;box-shadow:0 0 0 1px #111}
       .vb-capture-indicator[data-done=true]{border-color:#fff;box-shadow:0 0 0 3px #34d399}
       .vb-capture-indicator[hidden]{display:none}`;
