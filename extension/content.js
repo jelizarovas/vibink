@@ -154,6 +154,7 @@
     diagnostics: "<path d='M12 4 3.5 19h17Z'/><path d='M12 9v4'/><path d='M12 16h.01'/>",
     snapshot: "<rect x='3' y='5' width='18' height='15' rx='2'/><path d='m8 5 1-2h6l1 2'/><circle cx='12' cy='12' r='3'/>",
     copyImage: "<rect x='8' y='8' width='13' height='13' rx='2'/><path d='M16 8V3H3v13h5'/>",
+    download: "<path d='M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5'/>",
     recordArea: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><circle cx='12' cy='12' r='4'/>",
     stopRecording: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><rect x='8' y='8' width='8' height='8' fill='currentColor' stroke='none'/>",
     recordingReady: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 12l3 3 5-6'/>",
@@ -616,7 +617,7 @@
     "@media(prefers-reduced-motion:reduce){.vb-eraser-slot>.vb-icon,.vb-eraser-ring{transition:none}}",
     ".vb-eraser-label{display:grid;overflow:hidden}.vb-eraser-label>span{grid-area:1/1;transition:opacity .12s ease-out,transform .12s ease-out}.vb-eraser-label>[data-label='clear']{opacity:0;transform:translateY(6px)}.vb-eraser-label[data-holding='true']>[data-label='normal']{opacity:0;transform:translateY(-6px)}.vb-eraser-label[data-holding='true']>[data-label='clear']{opacity:1;transform:translateY(0)}",
     "@media(prefers-reduced-motion:reduce){.vb-eraser-label>span{transition:none;transform:none!important}}",
-    ".vb-area-actions{position:fixed;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(232px,calc(100vw - 16px));border:1px solid #665874;border-radius:10px;background:#1c1427;pointer-events:auto;box-shadow:0 4px 16px #0005}",
+    ".vb-area-actions{position:fixed;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(290px,calc(100vw - 16px));border:1px solid #665874;border-radius:10px;background:#1c1427;pointer-events:auto;box-shadow:0 4px 16px #0005}",
     ".vb-area-actions[hidden]{display:none}.vb-area-actions>.vb-action:first-child{border-radius:9px 0 0 9px}.vb-area-actions>.vb-action:last-child{border-radius:0 9px 9px 0}.vb-area-actions .vb-icon{width:24px;height:24px;flex-basis:24px}",
     ".vb-area-actions .vb-action{transition:background-color .14s}.vb-area-actions .vb-action:focus-visible{outline:none;background:#a88ac8;color:#17111f}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:translateY(2px)}",
     "@media(prefers-reduced-motion:reduce){.vb-area-actions .vb-action{transition:none}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:none}}",
@@ -787,8 +788,9 @@
   areaActions.innerHTML = [
     ["close", "close", "Close", "Clear area selection"],
     ["record", "recordArea", "Record", "Record selected area as a looping GIF"],
-    ["snapshot", "snapshot", "Snapshot", "Save selected area as PNG"],
+    ["snapshot", "snapshot", "Snapshot", "Hold selected area for your agent"],
     ["copy", "copyImage", "Copy", "Copy selected area image"],
+    ["download", "download", "Download", "Download selected area as PNG"],
   ].map(([action, icon, label, title]) => labeledControl({ className: "vb-action", attributes: `data-area-action='${action}' title='${title}' aria-label='${title}'`, icon, label })).join("");
   shadow.append(areaActions);
   let areaCaptureBusy = false;
@@ -826,13 +828,14 @@
     const matches = () => state.enabled && state.activationEpoch === epoch && state.contextRevision === revision
       && state.sequence === sequence && viewportFingerprint() === viewport && JSON.stringify(state.areaSelection?.rect) === JSON.stringify(rect);
     const dataUrl = await captureControls.capture(rect, matches);
+    const filename = globalThis.__VIBINK_CAPTURE_CONTROLS__.downloadFilename({ hostname:location.hostname, pathname:safeRoute(), capturedAt:Date.now() });
     // Send once; later state updates must not renew capture retention indefinitely.
     sequence = ++state.sequence;
     const shared = await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
     areaCaptureShared = shared.ok === true && shared.ignoredAsStale !== true;
     if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
     const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), character => character.charCodeAt(0));
-    return new Blob([bytes], { type:"image/png" });
+    return { blob:new Blob([bytes], { type:"image/png" }), filename };
   }
 
   areaActions.addEventListener("click", async event => {
@@ -846,7 +849,7 @@
     if (action === "record") { void walkthrough?.toggleRecording(); return; }
     if (areaCaptureBusy || walkthrough?.summary()?.recording) return;
     if (action === "copy" && (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")) {
-      showToast("Image copy is unavailable on this page. Use Snapshot to save a PNG."); return;
+      showToast("Image copy is unavailable on this page. Use Download to save a PNG."); return;
     }
     areaCaptureBusy = true;
     areaCaptureShared = false;
@@ -857,16 +860,19 @@
       if (action === "copy") {
         // Start the clipboard operation within the trusted click, before capture awaits.
         imagePromise.catch(() => {});
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise })]);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise.then(capture => capture.blob) })]);
         showToast(areaCaptureShared ? "Selected area copied and available to your agent." : "Selected area copied. Agent delivery failed; reconnect and retry.");
-      } else {
-        const blob = await imagePromise, url = URL.createObjectURL(blob);
-        const link = document.createElement("a"); link.href = url; link.download = "vibink-selection.png";
+      } else if (action === "download") {
+        const capture = await imagePromise, url = URL.createObjectURL(capture.blob);
+        const link = document.createElement("a"); link.href = url; link.download = capture.filename;
         shadow.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
         showToast(areaCaptureShared ? "Selected area saved and available to your agent." : "Selected area saved. Agent delivery failed; reconnect and retry.");
+      } else {
+        await imagePromise;
+        showToast(areaCaptureShared ? "Snapshot held for your agent." : "Snapshot could not reach your agent. Reconnect and retry.");
       }
     } catch (error) {
-      showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Snapshot to save a PNG." : error.message || "Snapshot failed.");
+      showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Download to save a PNG." : error.message || "Snapshot failed.");
     } finally { await imagePromise?.catch(() => {}); areaCaptureBusy = false; areaActions.querySelectorAll("button").forEach(control => { control.disabled = false; }); captureControls.refresh(); }
   });
 

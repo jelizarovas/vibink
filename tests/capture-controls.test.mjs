@@ -42,6 +42,19 @@ function fixture(onCapture = () => {}) {
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 
+test("download names use safe site and route labels with capture time", () => {
+  const sandbox=vm.createContext({});vm.runInContext(source,sandbox);
+  const filename=sandbox.__VIBINK_CAPTURE_CONTROLS__.downloadFilename;
+  const capturedAt=new Date(2026,11,9,13,30,45).getTime();
+  assert.equal(filename({hostname:"app.lotpro.app",pathname:"/settings/api-keys?token=do-not-save#private",capturedAt}),"lotpro-settings-api-keys-2026-12-09-133045.png");
+  assert.equal(filename({hostname:"www.example.co.uk",pathname:"/prints",capturedAt}),"example-prints-2026-12-09-133045.png");
+  assert.equal(filename({hostname:"127.0.0.1",pathname:"/",capturedAt}),"local-app-page-2026-12-09-133045.png");
+  assert.equal(filename({capturedAt}),"local-app-page-2026-12-09-133045.png");
+  for(const segment of ["123456", "550e8400-e29b-41d4-a716-446655440000", "deadbeefdeadbeef", "aBcdEFghIJklMNopQRst", "bearer-credential", "test%40example.com", "%3C%3E%3A%22%5C%7C%3F%2A", "%broken"]) {
+    assert.equal(filename({hostname:"app.lotpro.app",pathname:`/records/${segment}/prints`,capturedAt}),"lotpro-records-prints-2026-12-09-133045.png");
+  }
+});
+
 test("area move and resize stay within the viewport without flipping edges", () => {
   const { transform } = fixture();
   const rect = { x:.2, y:.2, width:.3, height:.3 };

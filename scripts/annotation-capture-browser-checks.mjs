@@ -69,5 +69,16 @@ export async function runAnnotationCaptureChecks({ page, cdp, tool, snapshot, cl
   await writeFile(join(artifacts,"annotation-matrix.png"),Buffer.from(full.image.data,"base64"));
   await writeFile(join(artifacts,"annotation-matrix-clipped.png"),bytes);
   await writeFile(join(artifacts,"annotation-matrix-proof.json"),JSON.stringify(proof,null,2));
+  await clickShadow(page,cdp,"data-tool","select");
+  await page.mouse.move(150,100);await page.mouse.down();await page.mouse.move(1000,850,{steps:8});await page.mouse.up();
+  await eventually(snapshot,state=>Boolean(state.browser.areaSelection) && !state.browser.drawing,"annotated area ready for Snapshot");
+  const downloads=[];const onDownload=item=>downloads.push(item);page.on("download",onDownload);
+  await page.waitForTimeout(550);
+  await clickShadow(page,cdp,"data-area-action","snapshot");
+  await eventually(snapshot,state=>state.browser.capture?.id && state.browser.capture.id!==clipped.meta.captureId,"annotated Snapshot held");
+  const held=(await tool.raw("vibink_get_state",{include_capture:true})).content.find(block=>block.type==="image");
+  assert.deepEqual(Buffer.from(held.data,"base64"),Buffer.from(full.image.data,"base64"),"Snapshot holds every annotation type with the same crop and without selection chrome");
+  assert.equal(downloads.length,0);page.off("download",onDownload);
+  report.checks.push("Snapshot held the complete annotated matrix for the paired agent, exactly matching native crop bytes, with no automatic download or delegation.");
   report.checks.push("Native images contain owner pen, highlighter, arrow, rectangle, rounded rectangle, circle, ellipse, ruler/readout and text; assistant pen, highlighter, arrow, rectangle, ellipse, circle, ruler/readout, text and laser. Offset crop clips both columns with matching pixels and exact export bytes.");
 }

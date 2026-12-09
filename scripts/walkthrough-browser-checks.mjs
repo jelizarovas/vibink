@@ -135,19 +135,33 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   const areaBar = await inspect("class", "vb-area-actions", function () {
     const r=this.getBoundingClientRect(); return {hidden:this.hidden,x:r.x,y:r.y,right:r.right,bottom:r.bottom,buttons:this.querySelectorAll("button").length};
   });
-  assert.equal(areaBar.hidden,false); assert.equal(areaBar.buttons,4);
+  assert.equal(areaBar.hidden,false); assert.equal(areaBar.buttons,5);
   assert.ok(areaBar.x>=8 && areaBar.right<=1272 && areaBar.bottom<=892);
   await page.evaluate(() => {
     const fixture=document.createElement("div"); fixture.id="snapshot-fixture";
     fixture.style.cssText="position:fixed;left:100px;top:100px;width:500px;height:320px;background:white;z-index:100";
     document.body.append(fixture);
   });
-  const downloaded = page.waitForEvent("download");
+  const snapshotDownloads=[];const onSnapshotDownload=download=>snapshotDownloads.push(download);
+  page.on("download",onSnapshotDownload);
+  const previousCapture=(await snapshot()).browser.capture?.id;
   await clickShadow(page,cdp,"data-area-action","snapshot");
+  const held=await eventually(snapshot,state=>state.browser.capture?.id && state.browser.capture.id!==previousCapture,"Snapshot holds an image for the paired agent");
+  const heldContent=await tool.raw("vibink_get_state",{include_capture:true});
+  const heldImage=heldContent.content.find(block=>block.type==="image");
+  assert.equal(Buffer.from(heldImage.data,"base64").readUInt32BE(16),500);
+  await page.waitForTimeout(550);
+  assert.equal(snapshotDownloads.length,0,"Snapshot must not trigger a download");page.off("download",onSnapshotDownload);
+  assert.equal((await snapshot()).browser.capture.id,held.browser.capture.id,"State reads retain the held image");
+  const downloaded = page.waitForEvent("download");
+  await clickShadow(page,cdp,"data-area-action","download");
   const download = await downloaded;
+  assert.match(download.suggestedFilename(),/^local-app-page-\d{4}-\d{2}-\d{2}-\d{6}\.png$/);
   const png = await readFile(await download.path());
   assert.equal(png.subarray(1,4).toString(),"PNG");
   assert.equal(png.readUInt32BE(16),500); assert.equal(png.readUInt32BE(20),320);
+  const downloadedCapture=(await tool.raw("vibink_get_state",{include_capture:true})).content.find(block=>block.type==="image");
+  assert.deepEqual(png,Buffer.from(downloadedCapture.data,"base64"));
   await writeFile(join(artifacts,"selected-area.png"),png);
   await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
   await page.waitForTimeout(550); // captureVisibleTab allows at most two calls per second.
@@ -163,7 +177,7 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   assert.equal(copied.width,500); assert.equal(copied.height,320);
   assert.ok(copied.corner.slice(0,3).every(channel => channel >= 250)); assert.equal(copied.corner[3],255); // Native capture uses JPEG.
   await page.evaluate(() => document.querySelector("#snapshot-fixture").remove());
-  report.checks.push("Selected-area Snapshot downloaded a 500x320 PNG; Copy wrote a verified 500x320 PNG to the clipboard.");
+  report.checks.push("Snapshot held a 500x320 image readable through MCP without downloading; separate Download saved the exact held bytes with a safe capture-time filename; Copy wrote a verified 500x320 PNG to the clipboard.");
   const shared = await snapshot();
   assert.ok(shared.browser.capture?.id, "Owner area capture has an agent-readable identity");
   const handoff = await tool("vibink_export_capture", { capture_id:shared.browser.capture.id });

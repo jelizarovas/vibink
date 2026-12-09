@@ -1,6 +1,27 @@
 (() => {
   if (globalThis.__VIBINK_CAPTURE_CONTROLS__) return;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  function downloadFilename({ hostname = "", pathname = "", capturedAt = Date.now() } = {}) {
+    const safePart = value => {
+      const text=String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      if (text.length>48 || /\d/.test(text) || /^[a-f-]{12,}$/.test(text) || /(?:token|secret|password|credential|bearer|session|signature|authorization)/i.test(text)) return "";
+      if (!/^[a-z]+(?:[-_ ][a-z]+)*$/.test(text) || text.split(/[-_ ]/).some(word=>word.length>16)) return "";
+      return text.replace(/[_ ]+/g,"-");
+    };
+    const labels=String(hostname).toLowerCase().replace(/\.$/,"").split(".");
+    const second=labels.at(-2), countryDomain=labels.at(-1)?.length===2 && ["co","com","org","net","gov","ac"].includes(second);
+    const domain=labels.length>1 ? labels.at(countryDomain?-3:-2) : "";
+    const site=safePart(domain) || "local-app";
+    const path=String(pathname).split(/[?#]/,1)[0];
+    const segments=path.split("/").filter(Boolean).flatMap(segment=>{
+      try { const part=safePart(decodeURIComponent(segment)); return part?[part]:[]; } catch { return []; }
+    }).slice(-3);
+    const page=segments.join("-") || "page";
+    const time=new Date(capturedAt), valid=Number.isFinite(time.getTime())?time:new Date();
+    const pad=number=>String(number).padStart(2,"0");
+    const stamp=`${valid.getFullYear()}-${pad(valid.getMonth()+1)}-${pad(valid.getDate())}-${pad(valid.getHours())}${pad(valid.getMinutes())}${pad(valid.getSeconds())}`;
+    return `${site}-${page.slice(0,72)}-${stamp}.png`;
+  }
   function transform(rect, handle, dx, dy, minWidth, minHeight) {
     if (handle === "move") return { ...rect, x: clamp(rect.x + dx, 0, 1 - rect.width), y: clamp(rect.y + dy, 0, 1 - rect.height) };
     let left = rect.x, top = rect.y, right = left + rect.width, bottom = top + rect.height;
@@ -139,5 +160,5 @@
     }
     return { refresh, capture, cancel: () => finish(false), get dragging() { return Boolean(drag); } };
   }
-  globalThis.__VIBINK_CAPTURE_CONTROLS__ = { create, transform };
+  globalThis.__VIBINK_CAPTURE_CONTROLS__ = { create, transform, downloadFilename };
 })();
