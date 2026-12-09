@@ -46,6 +46,8 @@ Every feedback path requires the authenticated active browser session and exact 
 
 ## Consent is specific
 
+Mobile/Laptop responsive preview additionally uses Chrome's required `debugger` permission, activated only by the paired page's toolbar control. The worker accepts a fixed mode enum, not arbitrary debugger commands. It sets/clears layout metrics and takes authorized viewport screenshots; it does not enable network inspection or read credentials, cookies or page storage. Chrome displays its own debugging notice. Full, toolbar shutdown, disconnect and cross-origin navigation release the owned attachment. Tab/mode/origin/dimension metadata is session-scoped. See [responsive preview](responsive-preview.md) for permission and DevTools behavior.
+
 Opening the toolbar enables on-demand view sharing with the paired agent. Sharing follows toolbar visibility; closing or hiding the toolbar ends sharing, and reopening it resumes sharing. Opening the toolbar does not start GIF recording or enable diagnostics.
 
 Diagnostics consent must be visible and session-bounded. Vibink may summarize sanitized warnings/errors, route/viewport state, and selected element geometry. It must not collect full console history, network bodies, cookies, storage, headers, form values, or cross-tab activity.

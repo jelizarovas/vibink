@@ -13,6 +13,7 @@ import { runWalkthroughChecks } from "./walkthrough-browser-checks.mjs";
 import { runCopyChecks } from "./copy-browser-checks.mjs";
 import { runToolbarChecks } from "./toolbar-browser-checks.mjs";
 import { runAnnotationCaptureChecks } from "./annotation-capture-browser-checks.mjs";
+import { runViewportChecks } from "./viewport-browser-checks.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE || "", ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
@@ -166,8 +167,8 @@ try {
   await once(server, "listening");
   const fixtureUrl = `http://127.0.0.1:${server.address().port}/`;
   context = await chromium.launchPersistentContext(join(artifacts, "profile"), {
-    channel: "chromium", executablePath: await existingChromium(), headless: true, viewport: { width: 1280, height: 900 },
-    args: ["--enable-unsafe-extension-debugging", `--disable-extensions-except=${join(project, "extension")}`, `--load-extension=${join(project, "extension")}`],
+    channel: "chromium", executablePath: await existingChromium(), headless: true, viewport: process.env.VIBINK_RESPONSIVE_SMOKE==='1'?null:{ width: 1280, height: 900 },
+    args: ["--window-size=1280,1000", "--enable-unsafe-extension-debugging", `--disable-extensions-except=${join(project, "extension")}`, `--load-extension=${join(project, "extension")}`],
   });
   context.on("weberror", (event) => errors.push(String(event.error()?.message || "Browser error").slice(0, 240)));
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker", { timeout: 10000 });
@@ -270,6 +271,7 @@ try {
   await writeFile(join(artifacts,"action-active-icon.png"),Buffer.from(iconPng,"base64"));
   report.checks.push("The Chrome action uses no text badge; its green notification dot sits against the tile's top-right corner, clear of the white mark.");
   const cdp = await context.newCDPSession(page);
+  if(process.env.VIBINK_RESPONSIVE_SMOKE==='1') await runViewportChecks({page,cdp,worker,tool,snapshot,clickShadow,eventually,report,artifacts,findNode});
   const reloadReview = async ({ hard = false } = {}) => {
     const previous = await snapshot();
     const pairing = await message({type:"VIBINK_GET_STATUS"});
@@ -516,6 +518,11 @@ try {
     await browserCdp.send("Extensions.triggerAction", { id: extensionId, targetId: tabTarget.targetId });
     await eventually(snapshot, (state) => state.browser.enabled && state.browser.pageUrl.startsWith("https://vibink-fixture.test"), "HTTPS action-click injection");
     report.checks.push("Action-click injection succeeded on a routed synthetic HTTPS page with real activeTab permission; restricted chrome:// injection was denied.");
+    if(process.env.VIBINK_RESPONSIVE_SMOKE==='1') {
+      const httpsCdp=await context.newCDPSession(httpsPage);
+      await clickShadow(httpsPage,httpsCdp,'data-viewport','mobile');
+      await eventually(()=>httpsPage.evaluate(()=>innerWidth),width=>width===390,'HTTPS Mobile viewport');
+    }
     await httpsPage.goto(`${fixtureUrl}/different-origin`);
     await eventually(snapshot,state=>!state.browser.enabled,"cross-origin navigation ends sharing");
     await httpsPage.waitForTimeout(350);
@@ -525,6 +532,7 @@ try {
     assert.equal(await httpsPage.locator('[data-vibink="overlay"]').count(),0);
     assert.equal((await snapshot()).browser.enabled,false);
     await assert.rejects(tool("vibink_get_view"));
+    if(process.env.VIBINK_RESPONSIVE_SMOKE==='1') assert.equal((await worker.evaluate(()=>chrome.storage.session.get('vibink.viewport')))['vibink.viewport'],undefined,'cross-origin navigation releases debugger ownership');
     report.checks.push("Cross-origin navigation stops sharing and cancels reload restoration; returning to the former origin does not silently reopen Vibink.");
   } else report.limitations.push("HTTPS activeTab injection is not verified by this headless popup-message path.");
   await message({type:"VIBINK_DISCONNECT"});

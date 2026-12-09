@@ -14,6 +14,7 @@
   const localMetrics = globalThis.__VIBINK_PERFORMANCE__.createMetrics();
   const inkCache = globalThis.__VIBINK_PERFORMANCE__.createInkCache(() => document.createElement("canvas"));
   const SELECTION_COLOR = "#8b5cf6";
+  let viewportControls = null;
 
   const TOOL_META = {
     hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "H" },
@@ -777,6 +778,10 @@
     "</div>",
   ].join("");
   shadow.append(toolbar);
+  const viewportStyle=document.createElement("style");
+  viewportStyle.textContent=".vb-viewport-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid #ffffff18}.vb-viewport-controls .vb-action{min-width:0;min-height:48px;padding:4px 0;gap:3px;border-radius:0}.vb-viewport-controls .vb-action[aria-pressed=true]{background:#7133c6;color:white}.vb-viewport-controls .vb-action:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}";
+  shadow.append(viewportStyle);
+  viewportStyle.textContent += "@media(pointer:coarse){.vb-viewport-controls .vb-action{min-height:56px}}";
   for (const tool of Object.keys(COLOR_DEFAULTS)) {
     const button=toolbar.querySelector(`[data-tool='${tool}']`),icon=button?.querySelector(".vb-icon");
     if(!icon)continue;
@@ -3971,6 +3976,7 @@
       pendingViewportInvalidation = false;
       resizeCanvas();
       updateToolUi();
+      await viewportControls?.refresh();
       await walkthrough?.start();
       schedulePublish();
       void pollFeedback();
@@ -4018,6 +4024,7 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if(message?.type==="VIBINK_VIEWPORT_CHANGED") {sendResponse(viewportControls?.changed(message) || {ok:true});return false;}
     const action = message?.type === "VIBINK_TOGGLE"
       ? toggle()
       : message?.type === "VIBINK_RESTORE"
@@ -4250,6 +4257,16 @@
   });
 
   updateToolUi();
+  viewportControls = globalThis.__VIBINK_VIEWPORT__?.create({toolbar,state,send,showToast,invalidate:()=>{
+    advanceContext();resizeCanvas();
+    const rect=toolbar.getBoundingClientRect();
+    if(rect.right>innerWidth || rect.bottom>innerHeight || rect.left<0 || rect.top<0) {
+      toolbar.style.left=Math.max(4,Math.min(innerWidth-toolbar.offsetWidth-4,rect.left))+"px";
+      toolbar.style.top=Math.max(4,Math.min(innerHeight-toolbar.offsetHeight-4,rect.top))+"px";
+      toolbar.style.right="auto";
+    }
+    void publishState(true);
+  }});
   resizeCanvas();
   setInterval(() => {
     scheduleOverlayIntegrityCheck();
