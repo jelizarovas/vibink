@@ -53,6 +53,7 @@ let busy = false;
 let copiedTimer;
 const defaultPromptLabel = elements.promptLabel.textContent;
 let promptLabel = defaultPromptLabel;
+let savedConnectionAvailable = false;
 const connectionInstructions = "Call vibink_connection_info and give me one copyable connection string in the form http://IP:port?pin=PIN, with its expiry. Use the exact returned address, port and PIN; do not open the string as a URL. If the Vibink tools are unavailable or this extension ID is not authorized, help me set it up using https://github.com/jelizarovas/vibink/blob/main/docs/setup.md. Preserve other authorized extension IDs and running chat connections.";
 let agentPrompt;
 
@@ -120,7 +121,7 @@ function validConnection() {
 }
 
 function syncConnectButton() {
-  elements.pair.disabled = busy || !validConnection();
+  elements.pair.disabled = busy || (!validConnection() && !(savedConnectionAvailable && !elements.input.value.trim()));
 }
 
 function setBusy(value) {
@@ -135,26 +136,30 @@ function displayAddress(value) {
 }
 
 function renderStatus(result) {
+  savedConnectionAvailable = Boolean(result.hasStoredSession);
+  elements.input.required = !savedConnectionAvailable;
+  elements.input.placeholder = savedConnectionAvailable ? "Leave empty to reuse your saved connection" : "http://127.0.0.1:59645?pin=123456";
   const reachable = Boolean(result?.ok && result.health?.ok);
-  const state = !reachable ? "offline" : result.paired ? "paired" : "ready";
+  const state = result.paired ? "paired" : !reachable || result.hasStoredSession ? "offline" : "ready";
   document.body.dataset.connectionState = state;
   elements.connectionCard.setAttribute("aria-busy", String(busy));
   const status = state === "paired" ? "Connected" : state === "offline" && result.hasStoredSession ? "Offline" : "Disconnected";
   elements.statusLabel.setAttribute("aria-label", status);
   elements.statusLabel.title = status;
   elements.stateTitle.classList.toggle("visually-hidden", state !== "paired");
-  elements.stateTitle.textContent = state === "paired" ? "Your agent is connected" : "Connect your agent";
+  elements.stateTitle.textContent = state === "paired" ? "Your agent is connected" : savedConnectionAvailable ? "Connection saved" : "Connect your agent";
   elements.connectedSummary.hidden = state !== "paired";
   elements.promptActions.hidden = state === "paired";
   if (state === "paired") showAgentPrompt(false);
   elements.connectedAddress.textContent = displayAddress(result.config?.baseUrl);
-  elements.connectedAddress.hidden = state !== "paired";
+  elements.connectedAddress.hidden = state !== "paired" && !savedConnectionAvailable;
   elements.form.hidden = state === "paired";
   elements.connectedActions.hidden = state !== "paired";
   elements.toggle.textContent = result.active ? "Hide toolbar" : "Open toolbar";
   if (state === "offline" && result.hasStoredSession) {
-    setPromptLabel("Bridge offline. Get a new connection.", "Vibink lost its connection: the local bridge is unreachable. Help me restore the bridge and reconnect this browser.");
+    setPromptLabel("Connection saved. Waiting for bridge…", "Vibink's local bridge is unreachable or temporarily not responding. The browser still has its session.", "Help restore the same bridge; do not ask for a new PIN unless the session expired, was revoked, or the bridge restarted. PIN expiry applies only to initial pairing. Preserve other running chat connections. The owner can leave the connection field empty and press Connect to retry the saved session.");
   } else setPromptLabel();
+  syncConnectButton();
   return state;
 }
 
@@ -169,11 +174,23 @@ async function refreshStatus() {
 async function connect() {
   if (busy) return;
   const connection = validConnection();
-  if (!connection) return;
+  if (!connection && !(savedConnectionAvailable && !elements.input.value.trim())) return;
   fieldError();
   revision++;
   setBusy(true);
   try {
+    if (!connection) {
+      const current = await send({ type: "VIBINK_GET_STATUS" });
+      renderStatus(current);
+      if (!current.paired) {
+        setMessage(current.hasStoredSession ? "Connection saved. Waiting for the same bridge; no new PIN needed." : "The saved session expired or was revoked. Get a fresh connection string from this chat.", !current.hasStoredSession);
+        return;
+      }
+      if (current.active) { window.close(); return; }
+      const opened = await send({ type: "VIBINK_TOGGLE_ACTIVE" });
+      if (opened.ok) window.close(); else showToolbarError(opened.error);
+      return;
+    }
     // Request from the submit gesture, before any asynchronous message or network call.
     const granted = await chrome.permissions.request({ origins: [connection.originPattern] });
     if (!granted) {
@@ -234,7 +251,7 @@ elements.input.addEventListener("paste", (event) => {
   fieldError(); syncConnectButton();
 });
 elements.input.addEventListener("input", () => { revision++; fieldError(); syncConnectButton(); });
-window.addEventListener("pagehide", () => { elements.input.value = ""; });
+window.addEventListener("pagehide", () => { elements.input.value = ""; clearInterval(recoveryTimer); });
 
 elements.copyAgentPrompt.addEventListener("click", async () => {
   try {
@@ -279,3 +296,6 @@ elements.close.addEventListener("click", () => window.close());
 setPromptLabel();
 syncConnectButton();
 void refreshStatus();
+const recoveryTimer = setInterval(() => {
+  if (!busy && !elements.input.value && document.body.dataset.connectionState === "offline") void refreshStatus();
+}, 4000);

@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runWalkthroughChecks } from "./walkthrough-browser-checks.mjs";
 import { runCopyChecks } from "./copy-browser-checks.mjs";
 import { runToolbarChecks } from "./toolbar-browser-checks.mjs";
+import { runAnnotationCaptureChecks } from "./annotation-capture-browser-checks.mjs";
 
 const project = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeModules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE || "", ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
@@ -61,16 +62,20 @@ function rpcClient(child) {
     }
     pending.clear();
   });
-  return async (name, args = {}) => {
+  const rpc = async (method, params = {}) => {
     const id = ++sequence;
-    const result = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Bridge tool timed out: ${name}`)); }, 10000);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Bridge request timed out: ${method}`)); }, 10000);
       pending.set(id, { resolve, reject, timer });
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })}\n`);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
-    if (result.isError) throw new Error(`Bridge rejected ${name}: ${result.content?.[0]?.text}`);
-    return JSON.parse(result.content[0].text);
   };
+  const raw = async (name, args = {}) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    if (result.isError) throw new Error(`Bridge rejected ${name}: ${result.content?.[0]?.text}`);
+    return result;
+  };
+  return Object.assign(async (name, args = {}) => JSON.parse((await raw(name, args)).content[0].text), { rpc, raw });
 }
 
 async function startBridge(extensionId) {
@@ -178,6 +183,16 @@ try {
     };
   });
   const { baseUrl, tool } = await startBridge(extensionId);
+  const initialized = await tool.rpc("initialize", { protocolVersion:"2024-11-05", capabilities:{}, clientInfo:{name:"vibink-browser-smoke",version:"1.0.0"} });
+  const catalog = await tool.rpc("tools/list");
+  const viewSchema = catalog.tools.find(entry => entry.name === "vibink_get_view")?.inputSchema;
+  assert.deepEqual(viewSchema?.properties.region.enum, ["auto", "area", "viewport"]);
+  assert.deepEqual(Object.keys(viewSchema.properties.rect.properties).sort(), ["height", "width", "x", "y"]);
+  assert.ok(catalog.tools.some(entry => entry.name === "vibink_export_capture"));
+  assert.match(initialized.instructions, /You CAN see/);
+  assert.equal(initialized.serverInfo.version, JSON.parse(await readFile(join(project,"package.json"),"utf8")).version);
+  await writeFile(join(artifacts,"fresh-mcp-schema.json"), JSON.stringify({serverInfo:initialized.serverInfo,viewSchema,exportSchema:catalog.tools.find(entry => entry.name === "vibink_export_capture").inputSchema,instructions:initialized.instructions},null,2));
+  report.checks.push(`Fresh STDIO initialize/tools-list handshake advertises ${initialized.serverInfo.version}, native rectangle capture, exact-image export and screen-access instructions.`);
   const info = await tool("vibink_connection_info");
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 240)));
@@ -255,6 +270,89 @@ try {
   await writeFile(join(artifacts,"action-active-icon.png"),Buffer.from(iconPng,"base64"));
   report.checks.push("The Chrome action uses no text badge; its green notification dot sits against the tile's top-right corner, clear of the white mark.");
   const cdp = await context.newCDPSession(page);
+  const reloadReview = async ({ hard = false } = {}) => {
+    const previous = await snapshot();
+    const pairing = await message({type:"VIBINK_GET_STATUS"});
+    assert.equal(pairing.paired,true);
+    const pairRequests = bridgeRequests.filter(url=>new URL(url).pathname==="/pair").length;
+    if (hard) await cdp.send("Page.reload",{ignoreCache:true});
+    else await page.reload();
+    const restored = await eventually(snapshot, state => state.browser.enabled && state.browser.pageInstanceId !== previous.browser.pageInstanceId && state.browser.activationEpoch > previous.browser.activationEpoch, `enabled toolbar automatically restored after ${hard ? "cache-bypassing" : "full"} refresh`);
+    assert.equal(restored.browser.annotations.length,0);
+    assert.equal(restored.browser.areaSelection,null);
+    assert.equal(restored.browser.capture,null);
+    assert.ok(restored.browser.walkthrough);
+    const afterPairing = await message({type:"VIBINK_GET_STATUS"});
+    assert.equal(afterPairing.paired,true);
+    assert.equal(afterPairing.sessionId,pairing.sessionId,"Reload preserves the authenticated bridge session");
+    assert.equal(restored.bridge.browserConnections,1);
+    assert.equal(bridgeRequests.filter(url=>new URL(url).pathname==="/pair").length,pairRequests,"Reload must not re-pair");
+    return restored;
+  };
+  // A hot module replacement that remounts DOM must not turn an enabled overlay off.
+  await clickShadow(page,cdp,"data-tool","pen");
+  await page.mouse.move(400,400);await page.mouse.down();await page.mouse.move(500,450);await page.mouse.up();
+  const beforeHmr=await eventually(snapshot,state=>state.browser.annotations.length===1 && !state.browser.drawing,"mark before hot DOM replacement");
+  await page.evaluate(()=>{
+    const main=document.querySelector("main");main.replaceWith(main.cloneNode(true));
+    document.querySelector('[data-vibink="overlay"]').remove();
+  });
+  await eventually(snapshot,state=>state.browser.enabled && state.browser.contextRevision>beforeHmr.browser.contextRevision && state.browser.annotations.length===0,"hot DOM replacement restores toolbar and clears stale ink");
+  assert.equal(await page.locator('[data-vibink="overlay"]').count(),1);
+  await reloadReview();
+  for(let attempt=0;attempt<3;attempt++) {
+    await reloadReview({hard:true});
+    assert.equal(await page.locator('[data-vibink="overlay"]').count(),1);
+    await page.waitForTimeout(1100); // Keep repeated verification shots below Chrome's captureVisibleTab quota.
+    const freshView=await tool.raw("vibink_get_view",{region:"viewport"});
+    assert.ok(freshView.content.some(item=>item.type==="image"),"Hard refresh restores fresh image sharing");
+  }
+  report.checks.push("Three actual cache-bypassing reloads (CDP Page.reload ignoreCache:true) retained the same authenticated session without a pairing request, restored exactly one toolbar with a new page activation, cleared stale capture/geometry and returned fresh MCP screenshots. Physical Ctrl+Shift+R key dispatch was not tested.");
+  // Explicit off stays off after reload, while the authenticated pairing survives.
+  await clickShadow(page,cdp,"data-action","close");
+  await eventually(snapshot,state=>!state.browser.enabled,"explicit toolbar close");
+  const closedPairing=await message({type:"VIBINK_GET_STATUS"});
+  await cdp.send("Page.reload",{ignoreCache:true});await page.waitForTimeout(350);
+  assert.equal((await snapshot()).browser.enabled,false);
+  assert.equal(await page.locator('[data-vibink="overlay"]').count(),0);
+  const afterClosedReload=await message({type:"VIBINK_GET_STATUS"});
+  assert.equal(afterClosedReload.paired,true);
+  assert.equal(afterClosedReload.sessionId,closedPairing.sessionId);
+  assert.equal((await snapshot()).bridge.pairingActive,true,"No sharing page must not imply lost pairing");
+  assert.equal((await message({type:"VIBINK_TOGGLE_ACTIVE"})).ok,true);
+  await eventually(snapshot,state=>state.browser.enabled,"owner reopens toolbar after explicit close");
+  report.checks.push("Same-tab refresh restores the enabled toolbar with fresh activation and empty spatial context; hot DOM replacement keeps it open while clearing stale ink; explicit Close stays off after refresh and pairing survives.");
+  const beforeDrop=await message({type:"VIBINK_GET_STATUS"});
+  const beforeDropPage=(await snapshot()).browser.pageInstanceId;
+  const pairsBeforeDrop=bridgeRequests.filter(url=>new URL(url).pathname==="/pair").length;
+  await worker.evaluate(baseUrl=>{
+    const original=globalThis.fetch;
+    globalThis.__VIBINK_TEST_DROP_BRIDGE__=true;
+    globalThis.fetch=(input,...args)=>globalThis.__VIBINK_TEST_DROP_BRIDGE__ && String(input).startsWith(baseUrl)
+      ? Promise.reject(new TypeError("Synthetic bridge transport interruption")) : original(input,...args);
+  },baseUrl);
+  await popup.reload();
+  await eventually(()=>popup.locator("#status-label").getAttribute("aria-label"),value=>value==="Offline","popup retains offline session");
+  assert.match(await popup.locator("#prompt-label").textContent(),/Connection saved/);
+  assert.equal(await popup.locator("#connection-string").inputValue(),"");
+  assert.equal(await popup.getByRole("button",{name:"Connect",exact:true}).isEnabled(),true);
+  await popup.getByRole("button",{name:"Connect",exact:true}).click();
+  await eventually(()=>popup.locator("#message").textContent(),text=>text.includes("no new PIN needed"),"empty-field Connect retries saved session without form validation blocking it");
+  await page.bringToFront();
+  await cdp.send("Page.reload",{ignoreCache:true});
+  await eventually(()=>page.locator('[data-vibink="overlay"]').count(),count=>count===1,"hard reload restores enabled toolbar during transport drop");
+  const offline=await message({type:"VIBINK_GET_STATUS"});
+  assert.equal(offline.hasStoredSession,true);
+  assert.equal(offline.paired,false,"Unreachable transport is distinct from stored pairing");
+  assert.equal((await snapshot()).bridge.pairingActive,true);
+  await worker.evaluate(()=>{globalThis.__VIBINK_TEST_DROP_BRIDGE__=false;});
+  await eventually(snapshot,state=>state.browser.enabled && state.browser.walkthrough && state.browser.pageInstanceId!==beforeDropPage,"automatic same-session recovery after transport drop");
+  await eventually(()=>popup.locator("#status-label").getAttribute("aria-label"),value=>value==="Connected","popup automatically recognizes recovered session");
+  const afterDrop=await message({type:"VIBINK_GET_STATUS"});
+  assert.equal(afterDrop.sessionId,beforeDrop.sessionId);
+  assert.equal(bridgeRequests.filter(url=>new URL(url).pathname==="/pair").length,pairsBeforeDrop);
+  assert.ok((await tool.raw("vibink_get_view",{region:"viewport"})).content.some(item=>item.type==="image"));
+  report.checks.push("A synthetic bridge transport outage spanning a real cache-bypassing reload retained the authenticated session. Toolbar sharing and popup Connected status recovered automatically, with no PIN or pairing POST; fresh screenshot succeeded. Offline Connect was available with an empty field.");
   const setZoom = (factor) => worker.evaluate(async ({ url, factor }) => {
     const tabs = await chrome.tabs.query({});
     const tab = tabs.find((item) => item.url === url);
@@ -262,17 +360,15 @@ try {
     await chrome.tabs.setZoom(tab.id, factor);
   }, { url: page.url(), factor });
   await runCopyChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode });
-  await page.reload();
-  assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+  await reloadReview();
   await eventually(snapshot, state => state.browser.enabled && state.browser.target === null, "fresh fixture after copy checks");
-  await runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate: () => message({ type: "VIBINK_TOGGLE_ACTIVE" }) });
-  await page.reload();
-  assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+  await runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reloadReview, reactivate: () => message({ type: "VIBINK_TOGGLE_ACTIVE" }) });
+  await reloadReview();
   await eventually(snapshot, (state) => state.browser.enabled && state.browser.annotations.length === 0, "fresh fixture after toolbar checks");
   if (process.env.VIBINK_WALKTHROUGH_SMOKE === "1") {
     await runWalkthroughChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, toggle: () => message({ type: "VIBINK_TOGGLE_ACTIVE" }), setShortcut: enabled => worker.evaluate(value => chrome.storage.local.set({"vibink.recordingShortcut":value}),enabled) });
-    await page.reload();
-    assert.equal((await message({ type: "VIBINK_TOGGLE_ACTIVE" })).ok, true);
+    await runAnnotationCaptureChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts });
+    await reloadReview();
     await eventually(snapshot, (state) => state.browser.enabled && state.browser.target === null, "fresh fixture for regression checks");
   }
   await clickShadow(page, cdp, "data-tool", "select");
@@ -420,7 +516,26 @@ try {
     await browserCdp.send("Extensions.triggerAction", { id: extensionId, targetId: tabTarget.targetId });
     await eventually(snapshot, (state) => state.browser.enabled && state.browser.pageUrl.startsWith("https://vibink-fixture.test"), "HTTPS action-click injection");
     report.checks.push("Action-click injection succeeded on a routed synthetic HTTPS page with real activeTab permission; restricted chrome:// injection was denied.");
+    await httpsPage.goto(`${fixtureUrl}/different-origin`);
+    await eventually(snapshot,state=>!state.browser.enabled,"cross-origin navigation ends sharing");
+    await httpsPage.waitForTimeout(350);
+    assert.equal(await httpsPage.locator('[data-vibink="overlay"]').count(),0);
+    await httpsPage.goto("https://vibink-fixture.test/");
+    await httpsPage.waitForTimeout(350);
+    assert.equal(await httpsPage.locator('[data-vibink="overlay"]').count(),0);
+    assert.equal((await snapshot()).browser.enabled,false);
+    await assert.rejects(tool("vibink_get_view"));
+    report.checks.push("Cross-origin navigation stops sharing and cancels reload restoration; returning to the former origin does not silently reopen Vibink.");
   } else report.limitations.push("HTTPS activeTab injection is not verified by this headless popup-message path.");
+  await message({type:"VIBINK_DISCONNECT"});
+  assert.equal((await message({type:"VIBINK_GET_STATUS"})).paired,false);
+  await cdp.send("Page.reload",{ignoreCache:true});await page.waitForTimeout(350);
+  assert.equal((await message({type:"VIBINK_GET_STATUS"})).paired,false);
+  assert.equal((await snapshot()).bridge.browserConnections,0);
+  assert.equal((await snapshot()).bridge.pairingActive,false);
+  assert.equal((await snapshot()).browser.enabled,false);
+  assert.equal(await page.locator('[data-vibink="overlay"]').count(),0);
+  report.checks.push("Explicit Disconnect remains unpaired after cache-bypassing reload; no toolbar or live bridge browser session is restored.");
   assert.deepEqual(errors, [], "Unexpected browser errors");
   report.checks.push("No fixture page console errors or browser page errors were observed.");
   report.passed = true;

@@ -518,7 +518,7 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.match(background, /withSessionStorageLock/);
   assert.match(background, /withActionLock/);
   assert.match(background, /function takeActivePage/);
-  assert.equal((background.match(/createSerialQueue\(\)/g) || []).length, 4);
+  assert.equal((background.match(/createSerialQueue\(\)/g) || []).length, 5);
   assert.match(background, /if \(!sameCredential\(current, expectedToken\)\) return false/);
   assert.match(background, /nextActivationEpoch/);
   assert.match(background, /clearActivePageIfMatches/);
@@ -585,7 +585,7 @@ test("content state clears privacy-bound context and preserves host-page interac
   assert.match(diagnosticsSource, /if \(wasEnabled\) state\.sequence \+= 1/);
   assert.match(content, /feedback\.annotations\.slice\(-MAX_ANNOTATIONS\)/);
   assert.match(content, /function queueStateChange\(task\)/);
-  assert.match(content, /async function applyEnabled\(enabled\)/);
+  assert.match(content, /async function applyEnabled\(enabled, restoreOwner = null\)/);
   assert.match(content, /return queueStateChange\(\(\) => applyEnabled\(!state\.enabled\)\)/);
   assert.match(content, /function disableFromBackground\(message\)/);
   assert.match(disableSource, /return queueStateChange\(\(\) => \{/);

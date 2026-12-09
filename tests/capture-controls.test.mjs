@@ -31,15 +31,29 @@ function fixture(onCapture = () => {}) {
   vm.runInContext(source, sandbox);
   const state = { enabled:true, tool:"select", sequence:1, areaSelection:{ rect:{ x:.2, y:.2, width:.3, height:.3 } } };
   let published = 0, committed = 0, captures = 0, current = true;
+  const renderModes = [];
   let controls;
   controls = sandbox.__VIBINK_CAPTURE_CONTROLS__.create({ shadow, host, state,
     send:async () => { captures++; onCapture({ host, state, window }); return { ok:true, dataUrl:"data:image/png;base64,eHl6" }; },
-    render:() => controls.refresh(), publishState:async () => { published++; }, onCommit:() => { committed++; }, isBusy:() => false });
+    render:() => { renderModes.push(Object.hasOwn(host.attributes,"data-vibink-snapshot")); controls.refresh(); }, publishState:async () => { published++; }, onCommit:() => { committed++; }, isBusy:() => false });
   const editor = shadow.children.find(node => node.className === "vb-capture-editor");
-  return { controls, state, editor, host, window, transform:sandbox.__VIBINK_CAPTURE_CONTROLS__.transform,
+  return { controls, state, editor, host, window, renderModes, transform:sandbox.__VIBINK_CAPTURE_CONTROLS__.transform,
     counts:() => ({ published, committed, captures }), current:() => current, invalidate:() => { current = false; } };
 }
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test("download names use safe site and route labels with capture time", () => {
+  const sandbox=vm.createContext({});vm.runInContext(source,sandbox);
+  const filename=sandbox.__VIBINK_CAPTURE_CONTROLS__.downloadFilename;
+  const capturedAt=new Date(2026,11,9,13,30,45).getTime();
+  assert.equal(filename({hostname:"app.lotpro.app",pathname:"/settings/api-keys?token=do-not-save#private",capturedAt}),"lotpro-settings-api-keys-2026-12-09-133045.png");
+  assert.equal(filename({hostname:"www.example.co.uk",pathname:"/prints",capturedAt}),"example-prints-2026-12-09-133045.png");
+  assert.equal(filename({hostname:"127.0.0.1",pathname:"/",capturedAt}),"local-app-page-2026-12-09-133045.png");
+  assert.equal(filename({capturedAt}),"local-app-page-2026-12-09-133045.png");
+  for(const segment of ["123456", "550e8400-e29b-41d4-a716-446655440000", "deadbeefdeadbeef", "aBcdEFghIJklMNopQRst", "bearer-credential", "test%40example.com", "%3C%3E%3A%22%5C%7C%3F%2A", "%broken"]) {
+    assert.equal(filename({hostname:"app.lotpro.app",pathname:`/records/${segment}/prints`,capturedAt}),"lotpro-records-prints-2026-12-09-133045.png");
+  }
+});
 
 test("area move and resize stay within the viewport without flipping edges", () => {
   const { transform } = fixture();
@@ -90,10 +104,16 @@ test("capture hides its UI only during the shot and restores it on success and v
   assert.equal(await ok.controls.capture(null, () => true),"data:image/png;base64,eHl6");
   assert.equal(Object.hasOwn(ok.host.attributes,"data-vibink-snapshot"),false);
   assert.equal(ok.editor.hidden,false);
+  assert.deepEqual(ok.renderModes,[true,false]);
   const changed = fixture(({window}) => { window.scrollY = 400; });
   await assert.rejects(changed.controls.capture(null, () => true), /changed during capture/);
   assert.equal(Object.hasOwn(changed.host.attributes,"data-vibink-snapshot"),false);
   assert.equal(changed.editor.hidden,false);
+  assert.deepEqual(changed.renderModes,[true,false]);
+  const failed=fixture(()=>{throw new Error("Capture rejected");});
+  await assert.rejects(failed.controls.capture(null,()=>true),/Capture rejected/);
+  assert.deepEqual(failed.renderModes,[true,false]);
+  assert.equal(Object.hasOwn(failed.host.attributes,"data-vibink-snapshot"),false);
 });
 
 test("crop schemas reject zero, negative, nonfinite and unbounded coordinates", () => {

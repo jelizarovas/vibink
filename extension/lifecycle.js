@@ -15,6 +15,16 @@
     return Boolean(current?.token && expectedToken && current.token === expectedToken);
   }
 
+  function pageOrigin(url) {
+    try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) ? parsed.origin : null; }
+    catch { return null; }
+  }
+
+  function canRestorePage(current, expected, url) {
+    return sameOwner(current, expected) && current.navigationPending === true
+      && Boolean(current.origin) && current.origin === pageOrigin(url);
+  }
+
   function captureContextMatches(current, expected) {
     return Boolean(
       current?.enabled
@@ -39,5 +49,7 @@
     createSerialQueue,
     sameCredential,
     sameOwner,
+    pageOrigin,
+    canRestorePage,
   });
 })();

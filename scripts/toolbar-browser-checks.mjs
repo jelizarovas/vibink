@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { verifySelectionOutline } from "./selection-browser-checks.mjs";
 import { join } from "node:path";
 
-export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reactivate }) {
+export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow, eventually, report, artifacts, findNode, setZoom, reloadReview, reactivate }) {
   async function inspect(attribute, value, fn, args = []) {
     const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
     const node = findNode(root, attribute, value);
@@ -172,6 +173,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
   assert.deepEqual((await snapshot()).browser.target, hoverBefore, "Hover must not select or publish a target");
   await page.mouse.down(); assert.equal((await hoverState()).hidden, true); await page.mouse.up();
   await eventually(snapshot, s => s.browser.target?.selector?.includes("smoke-target"), "hovered element matches click selection");
+  await verifySelectionOutline({page,cdp,findNode,rect:hoverTarget,label:"component",artifacts,report});
   await clickShadow(page,cdp,"data-action","css");
   const panelGeometry=await inspect("data-css-action","submit",function(){
     const panel=this.closest(".vb-panel"),actions=this.parentElement,r=panel.getBoundingClientRect(),a=actions.getBoundingClientRect();
@@ -314,7 +316,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
     const pickX = type === "text" ? 210 : 260, pickY = type === "text" ? 247 : 260;
     await page.mouse.move(pickX,pickY);
     const preview = await eventually(hoverState,s => !s.hidden && Boolean(s.id),`${type} hover matches clickable annotation`);
-    assert.equal(preview.opacity,"0.16");
+    assert.equal(preview.opacity,"1");
     if(type==="pen") await page.screenshot({path:join(artifacts,"annotation-hover.png")});
     await drag(pickX,pickY,pickX+80,pickY+40);
     const moved = await eventually(snapshot,s => s.browser.annotations[0]?.x > drawn.browser.annotations[0].x + .05,`${type} moved`);
@@ -537,7 +539,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
     await drag(150,500,300,550);
     await eventually(snapshot,s=>s.browser.annotations.at(-1)?.type===drawingTool && s.browser.annotations.at(-1)?.width===thickness,`${drawingTool} stroke thickness published`);
   }
-  await page.reload(); assert.equal((await reactivate()).ok,true);
+  await reloadReview();
   await eventually(snapshot,state => state.browser.enabled,"restore after preference reload");
   assert.equal((await toolDots()).find(d=>d.tool==='pen').color,'#34d399',"saved color dot restores before selecting tool");
   await clickShadow(page,cdp,"data-tool","pen"); assert.equal(await selectedColor(),"#34d399");

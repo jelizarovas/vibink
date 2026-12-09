@@ -13,6 +13,7 @@
   const selectionTracker = globalThis.__VIBINK_SELECTION__.createSelectionTracker();
   const localMetrics = globalThis.__VIBINK_PERFORMANCE__.createMetrics();
   const inkCache = globalThis.__VIBINK_PERFORMANCE__.createInkCache(() => document.createElement("canvas"));
+  const SELECTION_COLOR = "#8b5cf6";
 
   const TOOL_META = {
     hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "H" },
@@ -96,7 +97,7 @@
   const DEFAULT_STATUS = "Select or annotate the page.";
   let walkthrough = null;
   let copyPreview = null;
-  const DISCONNECTED_STATUS = "Not connected — click Vibink to reconnect.";
+  const DISCONNECTED_STATUS = "Waiting for the local bridge. Reconnecting automatically.";
 
   const state = {
     request: null,
@@ -154,6 +155,7 @@
     diagnostics: "<path d='M12 4 3.5 19h17Z'/><path d='M12 9v4'/><path d='M12 16h.01'/>",
     snapshot: "<rect x='3' y='5' width='18' height='15' rx='2'/><path d='m8 5 1-2h6l1 2'/><circle cx='12' cy='12' r='3'/>",
     copyImage: "<rect x='8' y='8' width='13' height='13' rx='2'/><path d='M16 8V3H3v13h5'/>",
+    download: "<path d='M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5'/>",
     recordArea: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><circle cx='12' cy='12' r='4'/>",
     stopRecording: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5'/><rect x='8' y='8' width='8' height='8' fill='currentColor' stroke='none'/>",
     recordingReady: "<path d='M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 12l3 3 5-6'/>",
@@ -540,6 +542,7 @@
   host.id = "vibink-" + randomUuid();
   host.setAttribute("data-vibink", "overlay");
   host.style.display = "none";
+  host.style.setProperty("--vb-selection-color", SELECTION_COLOR);
   document.documentElement.append(host);
   const shadow = host.attachShadow({ mode: "closed" });
 
@@ -552,8 +555,8 @@
     ".vb-assistant-overlay img{display:block;width:100%;height:100%;pointer-events:none;user-select:none}",
     ".vb-assistant-overlay-label{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:3px 5px;border-radius:5px;background:rgba(17,17,19,.88);color:#fafafa;font:600 10px/1.25 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}",
     ".vb-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none;touch-action:none}",
-    ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none;opacity:.16}.vb-select-hover[hidden]{display:none}",
-    ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:1px solid #fff;border-radius:2px;background:#362449;box-sizing:border-box;transition:background-color .12s}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{background:#c4b5fd}.vb-resize-handle:focus-visible{outline:none}.vb-resize-handle:active::after{background:#fff}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
+    ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none}.vb-select-hover[hidden]{display:none}",
+    ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:2px solid var(--vb-selection-color);border-radius:2px;background:transparent;box-sizing:border-box}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{outline:1px solid var(--vb-selection-color);outline-offset:2px}.vb-resize-handle:focus-visible{outline:2px solid var(--vb-selection-color);outline-offset:-2px}.vb-resize-handle:active::after{outline:2px solid var(--vb-selection-color)}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
     ".vb-proposal-layer{position:fixed;inset:0;z-index:2;pointer-events:none}",
     ".vb-proposal{position:absolute;min-width:88px;min-height:72px;border:2px dashed var(--proposal-color,#a78bfa);border-radius:12px;background:rgba(109,40,217,.14);box-shadow:0 0 0 1px rgba(10,10,12,.7),0 0 28px rgba(167,139,250,.28);pointer-events:auto;touch-action:none;animation:vb-proposal-pulse 1.8s ease-in-out infinite}",
     ".vb-proposal[hidden]{display:none}",
@@ -616,11 +619,12 @@
     "@media(prefers-reduced-motion:reduce){.vb-eraser-slot>.vb-icon,.vb-eraser-ring{transition:none}}",
     ".vb-eraser-label{display:grid;overflow:hidden}.vb-eraser-label>span{grid-area:1/1;transition:opacity .12s ease-out,transform .12s ease-out}.vb-eraser-label>[data-label='clear']{opacity:0;transform:translateY(6px)}.vb-eraser-label[data-holding='true']>[data-label='normal']{opacity:0;transform:translateY(-6px)}.vb-eraser-label[data-holding='true']>[data-label='clear']{opacity:1;transform:translateY(0)}",
     "@media(prefers-reduced-motion:reduce){.vb-eraser-label>span{transition:none;transform:none!important}}",
-    ".vb-area-actions{position:fixed;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(232px,calc(100vw - 16px));border:1px solid #665874;border-radius:10px;background:#1c1427;pointer-events:auto;box-shadow:0 4px 16px #0005}",
+    ".vb-area-actions{position:fixed;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(290px,calc(100vw - 16px));border:1px solid #665874;border-radius:10px;background:#1c1427;pointer-events:auto;box-shadow:0 4px 16px #0005}",
     ".vb-area-actions[hidden]{display:none}.vb-area-actions>.vb-action:first-child{border-radius:9px 0 0 9px}.vb-area-actions>.vb-action:last-child{border-radius:0 9px 9px 0}.vb-area-actions .vb-icon{width:24px;height:24px;flex-basis:24px}",
     ".vb-area-actions .vb-action{transition:background-color .14s}.vb-area-actions .vb-action:focus-visible{outline:none;background:#a88ac8;color:#17111f}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:translateY(2px)}",
     "@media(prefers-reduced-motion:reduce){.vb-area-actions .vb-action{transition:none}.vb-area-actions .vb-action:active:not(:disabled) .vb-icon{transform:none}}",
     ":host([data-vibink-snapshot]) *{visibility:hidden!important}",
+    ":host([data-vibink-snapshot]) .vb-canvas{visibility:visible!important}",
     ".vb-panel{position:fixed;z-index:5;width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;pointer-events:auto;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:radial-gradient(ellipse at top right,#322042,transparent 65%),#0d0a13;box-shadow:0 18px 48px rgba(0,0,0,.38);color:#fafafa}",
     ".vb-panel[hidden]{display:none}",
     ".vb-panel-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0;border-bottom:1px solid #47394f;cursor:grab;touch-action:none}",
@@ -723,8 +727,9 @@
       context = selectionHover.getContext("2d");
       try {
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        context.shadowColor = "#fff"; context.shadowBlur = 2;
-        drawAnnotation({ ...annotation, color: "#ffffff", opacity: 1, width: Number(annotation.width || 3) + 1 });
+        const { left, right, top, bottom } = annotationBounds(annotation);
+        const padding = Math.max(6, Number(annotation.width || 3) / 2 + 3);
+        strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2);
       } finally { context = visibleContext; }
       selectionHover.dataset.annotationId = annotation.id;
       selectionHover.hidden = false;
@@ -786,8 +791,9 @@
   areaActions.innerHTML = [
     ["close", "close", "Close", "Clear area selection"],
     ["record", "recordArea", "Record", "Record selected area as a looping GIF"],
-    ["snapshot", "snapshot", "Snapshot", "Save selected area as PNG"],
+    ["snapshot", "snapshot", "Snapshot", "Hold selected area for your agent"],
     ["copy", "copyImage", "Copy", "Copy selected area image"],
+    ["download", "download", "Download", "Download selected area as PNG"],
   ].map(([action, icon, label, title]) => labeledControl({ className: "vb-action", attributes: `data-area-action='${action}' title='${title}' aria-label='${title}'`, icon, label })).join("");
   shadow.append(areaActions);
   let areaCaptureBusy = false;
@@ -825,13 +831,14 @@
     const matches = () => state.enabled && state.activationEpoch === epoch && state.contextRevision === revision
       && state.sequence === sequence && viewportFingerprint() === viewport && JSON.stringify(state.areaSelection?.rect) === JSON.stringify(rect);
     const dataUrl = await captureControls.capture(rect, matches);
+    const filename = globalThis.__VIBINK_CAPTURE_CONTROLS__.downloadFilename({ hostname:location.hostname, pathname:safeRoute(), capturedAt:Date.now() });
     // Send once; later state updates must not renew capture retention indefinitely.
     sequence = ++state.sequence;
     const shared = await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
     areaCaptureShared = shared.ok === true && shared.ignoredAsStale !== true;
     if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
     const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), character => character.charCodeAt(0));
-    return new Blob([bytes], { type:"image/png" });
+    return { blob:new Blob([bytes], { type:"image/png" }), filename };
   }
 
   areaActions.addEventListener("click", async event => {
@@ -845,7 +852,7 @@
     if (action === "record") { void walkthrough?.toggleRecording(); return; }
     if (areaCaptureBusy || walkthrough?.summary()?.recording) return;
     if (action === "copy" && (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")) {
-      showToast("Image copy is unavailable on this page. Use Snapshot to save a PNG."); return;
+      showToast("Image copy is unavailable on this page. Use Download to save a PNG."); return;
     }
     areaCaptureBusy = true;
     areaCaptureShared = false;
@@ -856,16 +863,19 @@
       if (action === "copy") {
         // Start the clipboard operation within the trusted click, before capture awaits.
         imagePromise.catch(() => {});
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise })]);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise.then(capture => capture.blob) })]);
         showToast(areaCaptureShared ? "Selected area copied and available to your agent." : "Selected area copied. Agent delivery failed; reconnect and retry.");
-      } else {
-        const blob = await imagePromise, url = URL.createObjectURL(blob);
-        const link = document.createElement("a"); link.href = url; link.download = "vibink-selection.png";
+      } else if (action === "download") {
+        const capture = await imagePromise, url = URL.createObjectURL(capture.blob);
+        const link = document.createElement("a"); link.href = url; link.download = capture.filename;
         shadow.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
         showToast(areaCaptureShared ? "Selected area saved and available to your agent." : "Selected area saved. Agent delivery failed; reconnect and retry.");
+      } else {
+        await imagePromise;
+        showToast(areaCaptureShared ? "Snapshot held for your agent." : "Snapshot could not reach your agent. Reconnect and retry.");
       }
     } catch (error) {
-      showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Snapshot to save a PNG." : error.message || "Snapshot failed.");
+      showToast(error.name === "NotAllowedError" ? "Chrome blocked image copy. Use Download to save a PNG." : error.message || "Snapshot failed.");
     } finally { await imagePromise?.catch(() => {}); areaCaptureBusy = false; areaActions.querySelectorAll("button").forEach(control => { control.disabled = false; }); captureControls.refresh(); }
   });
 
@@ -1221,7 +1231,7 @@
     state.bridgeConnected = nextConnected;
     if (!nextConnected) copyPreview?.reset();
     bridgeDot.dataset.connected = String(nextConnected);
-    bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Vibink bridge disconnected";
+    bridgeDot.title = nextConnected ? "Vibink bridge connected" : "Waiting for the local bridge; reconnecting automatically";
     bridgeDot.setAttribute("aria-label", bridgeDot.title);
 
     if (nextConnected) {
@@ -1232,7 +1242,7 @@
     statusText.textContent = DISCONNECTED_STATUS;
     if (wasConnected) {
       showToast(
-        "Vibink lost the local bridge. Click the Vibink extension icon to reconnect."
+        "Vibink is waiting for the local bridge and will reconnect automatically."
           + (diagnosticsWereEnabled ? " Diagnostics sharing stopped." : ""),
         5200,
       );
@@ -1780,9 +1790,7 @@
     if (!selected.length) return;
     const { left, right, top, bottom } = selectionBounds(selected);
     const padding = Math.max(6, ...selected.map(item => Number(item.width || 3) / 2 + 3));
-    context.save(); context.strokeStyle = "#fff"; context.lineWidth = 1.5; context.setLineDash([4, 4]);
-    context.strokeRect(left - padding, top - padding, Math.max(1, right - left) + padding * 2, Math.max(1, bottom - top) + padding * 2);
-    context.restore();
+    strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2);
     const endpoints = selected.length === 1 && ["arrow", "ruler", "laser"].includes(selected[0].type);
     const positions = endpoints ? { start: pixel(annotationStart(selected[0])), end: pixel(annotationEnd(selected[0])) } : {
       nw: {x:left-padding,y:top-padding}, ne: {x:right+padding,y:top-padding}, sw: {x:left-padding,y:bottom+padding}, se: {x:right+padding,y:bottom+padding},
@@ -1868,49 +1876,30 @@
     context.restore();
   }
 
-  function renderTarget(target) {
-    if (!target?.rect) return;
-    const rect = target.rect;
+  function strokeSelectionOutline(left, top, width, height) {
     context.save();
-    context.strokeStyle = "#34d399";
+    context.strokeStyle = SELECTION_COLOR;
     context.lineWidth = 2;
     context.setLineDash([6, 4]);
     context.lineDashOffset = reducedMotionQuery?.matches ? 0 : selectionDashOffset;
-    context.strokeRect(
-      rect.x * window.innerWidth,
-      rect.y * window.innerHeight,
-      rect.width * window.innerWidth,
-      rect.height * window.innerHeight,
-    );
+    context.strokeRect(left, top, width, height);
     context.restore();
   }
 
-  function renderSelectionArea(areaSelection, draft = false) {
+  function renderTarget(target) {
+    const rect = target?.rect;
+    if (!rect) return;
+    strokeSelectionOutline(rect.x*innerWidth,rect.y*innerHeight,rect.width*innerWidth,rect.height*innerHeight);
+  }
+
+  function renderSelectionArea(areaSelection) {
     const rect = areaSelection?.rect;
     if (!rect) return;
     const left = rect.x * window.innerWidth;
     const top = rect.y * window.innerHeight;
     const width = rect.width * window.innerWidth;
     const height = rect.height * window.innerHeight;
-    context.save();
-    context.fillStyle = draft ? "rgba(56,189,248,.12)" : "rgba(52,211,153,.10)";
-    context.strokeStyle = draft ? "#38bdf8" : "#34d399";
-    context.lineWidth = 2;
-    context.setLineDash([7, 5]);
-    context.lineDashOffset = reducedMotionQuery?.matches ? 0 : selectionDashOffset;
-    context.fillRect(left, top, width, height);
-    context.strokeRect(left, top, width, height);
-    if (!draft) {
-      const label = `AREA · ${areaSelection.candidates?.length || 0}`;
-      context.setLineDash([]);
-      context.font = "700 11px Inter,system-ui,sans-serif";
-      const measured = context.measureText(label).width;
-      context.fillStyle = "rgba(6,78,59,.94)";
-      context.fillRect(left, Math.max(0, top - 22), measured + 14, 20);
-      context.fillStyle = "#ecfdf5";
-      context.fillText(label, left + 7, Math.max(12, top - 8));
-    }
-    context.restore();
+    strokeSelectionOutline(left, top, width, height);
   }
 
   function selectionDraftArea(draft) {
@@ -2117,10 +2106,13 @@
           }
         } finally { context = visibleContext; }
       });
+    // Keep committed visible ink in screenshots, without selection outlines,
+    // handles, hover targets or an unfinished drawing gesture.
+    if (host.hasAttribute("data-vibink-snapshot")) return;
     if (state.draft?.type === "annotation-move") {
       state.draft.movedItems.forEach(drawAnnotation);
     } else if (state.draft?.type === "selection" && state.draft.dragging) {
-      renderSelectionArea(selectionDraftArea(state.draft), true);
+      renderSelectionArea(selectionDraftArea(state.draft));
     } else if (state.draft && state.draft.type !== "eraser") {
       drawAnnotation(state.draft);
     }
@@ -3933,7 +3925,8 @@
     return runStateChange(task);
   }
 
-  async function applyEnabled(enabled) {
+  async function applyEnabled(enabled, restoreOwner = null) {
+    if (restoreOwner) clearViewportBoundState();
     state.enabled = Boolean(enabled);
     state.sequence += 1;
     if (state.enabled) {
@@ -3946,11 +3939,17 @@
         type: "VIBINK_STATE_CHANGED",
         pageInstanceId: state.pageInstanceId,
         enabled: true,
+        restoreOwner,
       });
       if (!registration.ok) {
         state.enabled = false;
         host.style.display = "none";
         throw new Error(registration.error || "Vibink could not activate this page.");
+      }
+      if (registration.active === false) {
+        state.enabled = false;
+        host.style.display = "none";
+        return { ok: true, enabled: false, ignored: true };
       }
       const activationEpoch = Number(registration.activationEpoch);
       if (!Number.isSafeInteger(activationEpoch) || activationEpoch < 1) {
@@ -3975,7 +3974,7 @@
       await walkthrough?.start();
       schedulePublish();
       void pollFeedback();
-      showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Vibink is live.");
+      showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Toolbar open. Reconnecting to your agent.");
     } else {
       cancelEraserHold(); resetEraserMeter();
       walkthrough?.stop();
@@ -3997,6 +3996,15 @@
     return queueStateChange(() => applyEnabled(!state.enabled));
   }
 
+  function restoreFromBackground(message) {
+    return queueStateChange(() => {
+      if (state.enabled && !sameOwner(
+        { pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch }, message.owner,
+      )) return { ok: true, enabled: true, ignored: true };
+      return applyEnabled(true, message.owner);
+    });
+  }
+
   function disableFromBackground(message) {
     return queueStateChange(() => {
       if (!sameOwner(
@@ -4012,6 +4020,8 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     const action = message?.type === "VIBINK_TOGGLE"
       ? toggle()
+      : message?.type === "VIBINK_RESTORE"
+        ? restoreFromBackground(message)
       : message?.type === "VIBINK_DISABLE"
         ? disableFromBackground(message)
         : null;
@@ -4023,13 +4033,16 @@
   });
 
   function eventTargetsEditableControl(event) {
-    return event.composedPath().some((node) => (
+    const editable = (node) => (
       node instanceof Element
       && (
         node.matches("input, textarea, select, [role='textbox']")
         || node.isContentEditable
       )
-    ));
+    );
+    // Window-level composedPath hides descendants of this closed shadow root.
+    // Check its focused input directly so tool shortcuts cannot eat note text.
+    return editable(shadow.activeElement) || event.composedPath().some(editable);
   }
 
   function overlayIsVisible() {
@@ -4055,6 +4068,14 @@
     enqueueMicrotask(() => {
       overlayCheckQueued = false;
       if (!state.enabled || overlayShutdownPending || drawingPointerId !== null) return;
+      if (!host.isConnected && document.documentElement?.isConnected) {
+        // Development DOM replacement can remove the host without an owner
+        // close. Restore the enabled toolbar, but invalidate old geometry.
+        document.documentElement.append(host);
+        advanceContext({ preserveSelection: true });
+        resizeCanvas();
+        schedulePublish();
+      }
       if (overlayIsVisible()) {
         overlayIntegrityFailures = 0;
         return;
@@ -4236,10 +4257,11 @@
   setInterval(handleNavigationChange, 250);
   setInterval(() => {
     if (!state.enabled) return;
-    void publishState();
+    if (walkthrough && !walkthrough.summary()) void walkthrough.start();
+    else void publishState();
   }, 4000);
   setInterval(() => {
-    if (!state.enabled || (!state.selectedTarget && !state.areaSelection && !state.pendingSelectionInvalidation)) return;
+    if (!state.enabled || (!state.selectedTarget && !state.areaSelection && !selectedAnnotationIds.size && !state.pendingSelectionInvalidation)) return;
     if (drawingPointerId !== null) return;
     if (!reducedMotionQuery?.matches) selectionDashOffset = (selectionDashOffset - 1) % 20;
     const previous = state.selectedTarget?.rect;

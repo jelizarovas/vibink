@@ -7,7 +7,7 @@ import { parseConnectionString } from "../extension/connection-string.js";
 const valid = "http://127.0.0.1:59645?pin=012345";
 const tick = () => new Promise(resolve => setImmediate(resolve));
 async function harness({ permission = true, pairError = null, configureError = null, delayedStatus = false, clipboard = async () => valid, writeClipboard = async () => {}, offline = false, confirmReset = true, resetError = null, recovered = false, disconnectError = null } = {}) {
-  const elements = new Map(), calls = [], windowEvents = {}, timers = new Set(), preferences = {};
+  const elements = new Map(), calls = [], windowEvents = {}, timers = new Set(), intervals = new Set(), preferences = {};
   let paired = false, closed = false, finishStatus;
   let bridgeOffline = offline, storedSession = offline, statusReads = 0;
   const document = { body: { dataset: {} }, activeElement: null,
@@ -23,9 +23,10 @@ async function harness({ permission = true, pairError = null, configureError = n
       return elements.get(selector);
     },
   };
-  const status = () => { if (++statusReads > 1 && recovered) bridgeOffline = false; return { ok:true,health:{ok:!bridgeOffline},hasStoredSession:storedSession,paired,config:{baseUrl:"http://127.0.0.1:59645"} }; };
+  const status = () => { if (++statusReads > 1 && recovered) bridgeOffline = false; return { ok:true,health:{ok:!bridgeOffline},hasStoredSession:storedSession,paired:paired || storedSession && !bridgeOffline,config:{baseUrl:"http://127.0.0.1:59645"} }; };
   const context = vm.createContext({ document, URL, parseConnectionString,
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); },
+    setInterval(fn) { intervals.add(fn); return fn; }, clearInterval(fn) { intervals.delete(fn); },
     window: { close() { closed = true; }, confirm() { calls.push({type:"confirm"}); return confirmReset; }, addEventListener(type,fn) { windowEvents[type] = fn; } },
     navigator: { clipboard: { writeText: writeClipboard, readText: clipboard } },
     chrome: { storage: { local: { async get(){return preferences;},async set(values){Object.assign(preferences,values);} } }, permissions: { async request(value) { calls.push({ type: "permission", ...value }); return permission; } },
@@ -45,7 +46,7 @@ async function harness({ permission = true, pairError = null, configureError = n
   vm.runInContext(source, context);
   await tick();
   const input = elements.get("#connection-string");
-  return { elements, calls, document, input, windowEvents, preferences, finishStatus:()=>finishStatus(), fireTimers() { for (const fn of timers) fn(); timers.clear(); }, get closed() { return closed; },
+  return { elements, calls, document, input, windowEvents, preferences, async pollRecovery() { for (const fn of intervals) fn(); await tick(); }, finishStatus:()=>finishStatus(), fireTimers() { for (const fn of timers) fn(); timers.clear(); }, get closed() { return closed; },
     async submit(value = valid) { input.value=value; elements.get("#connection-form").handlers.submit({preventDefault(){}}); await tick(); },
   };
 }
@@ -108,7 +109,7 @@ test("invalid input, denied permission, configuration failure and expired PIN re
 
 test("Connect handles offline recovery with confirmation and a guarded reset, without extra action buttons", async () => {
   const h = await harness({offline:true});
-  assert.equal(h.elements.get("#prompt-label").textContent, "Bridge offline. Get a new connection.");
+  assert.equal(h.elements.get("#prompt-label").textContent, "Connection saved. Waiting for bridge…");
   await h.submit();
   assert.deepEqual(h.calls.slice(1).map(c=>c.type), ["permission","VIBINK_GET_STATUS","confirm","VIBINK_FORGET_OFFLINE_SESSION","VIBINK_CONFIGURE_BRIDGE","VIBINK_PAIR","VIBINK_TOGGLE_ACTIVE"]);
   const cancel = await harness({offline:true,confirmReset:false}); await cancel.submit();
@@ -121,6 +122,22 @@ test("Connect handles offline recovery with confirmation and a guarded reset, wi
   const online = await harness({offline:true,recovered:true}); await online.submit();
   assert.equal(online.calls.some(c=>c.type==="confirm"||c.type==="VIBINK_FORGET_OFFLINE_SESSION"),false);
   assert.equal(online.calls.some(c=>c.type==="VIBINK_PAIR"),true);
+});
+
+test("saved session reconnects without a PIN and offline status recovers automatically", async () => {
+  const resume = await harness({offline:true,recovered:true});
+  assert.equal(resume.elements.get("#pair").disabled,false);
+  await resume.submit("");
+  assert.ok(resume.calls.some(call=>call.type==="VIBINK_TOGGLE_ACTIVE"));
+  assert.equal(resume.calls.some(call=>/PAIR|CONFIGURE|FORGET/.test(call.type)),false);
+  const automatic = await harness({offline:true,recovered:true});
+  await automatic.pollRecovery();
+  assert.equal(automatic.elements.get("#status-label").attrs["aria-label"],"Connected");
+  assert.equal(automatic.calls.some(call=>/PAIR|CONFIGURE|FORGET/.test(call.type)),false);
+  const waiting = await harness({offline:true});
+  await waiting.submit("");
+  assert.match(waiting.elements.get("#message").textContent,/no new PIN needed/);
+  assert.equal(waiting.calls.some(call=>/PAIR|CONFIGURE|FORGET/.test(call.type)),false);
 });
 
 test("recovery prompts include the current problem, match expanded text, and preserve existing pairing on restricted pages", async () => {

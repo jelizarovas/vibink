@@ -7,6 +7,8 @@ const {
   createSerialQueue,
   sameCredential,
   sameOwner,
+  pageOrigin,
+  canRestorePage,
 } = globalThis.__VIBINK_LIFECYCLE__;
 const { createAbortTimeout } = globalThis.__VIBINK_COMPAT__;
 const BRIDGE_CONFIG_KEY = "vibink.bridge";
@@ -21,6 +23,7 @@ const runActivationTransition = createSerialQueue();
 const runSessionTransition = createSerialQueue();
 const runSessionStorageTransition = createSerialQueue();
 const runActionTransition = createSerialQueue();
+const runNavigationTransition = createSerialQueue();
 let disconnecting = false;
 let tabActivationRevision = 0;
 const recording = createRecordingController({ assertActivePage, getBridgeSession });
@@ -553,7 +556,7 @@ async function pairBridgeLocked(pin) {
   }
 }
 
-async function registerActivePage(sender, pageInstanceId, enabled, activationEpoch) {
+async function registerActivePage(sender, pageInstanceId, enabled, activationEpoch, restoreOwner = null) {
   const tabId = sender.tab?.id;
   const instanceId = String(pageInstanceId || "");
   if (!Number.isInteger(tabId) || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(instanceId)) {
@@ -567,6 +570,9 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
   const transitionActivePage = () => withActivationLock(async () => {
     if (disconnecting && enabled) throw new Error("Vibink is disconnecting. Try again in a moment.");
     const current = await getActivePage();
+    if (enabled && restoreOwner && !canRestorePage(current, { ...restoreOwner, tabId }, sender.url || sender.tab?.url)) {
+      return { result: { ok: true, active: false, ignored: true }, previous: null };
+    }
     if (!enabled) {
       if (sameOwner(current, {
         tabId,
@@ -577,7 +583,7 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
       }
       return { result: { ok: true, active: false }, previous: null };
     }
-    if (current?.tabId === tabId && current.pageInstanceId === instanceId) {
+    if (current?.tabId === tabId && current.pageInstanceId === instanceId && !current.navigationPending) {
       return {
         result: { ok: true, active: true, activationEpoch: current.activationEpoch },
         previous: null,
@@ -589,6 +595,7 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
       pageInstanceId: instanceId,
       activationEpoch: nextEpoch,
       activatedAt: Date.now(),
+      origin: pageOrigin(sender.url || sender.tab?.url),
     });
     return {
       result: { ok: true, active: true, activationEpoch: nextEpoch },
@@ -799,8 +806,13 @@ async function clearActivePageIfMatches(expected) {
 }
 
 async function clearActivePageForNavigation(tabId) {
-  const active = await getActivePage();
-  if (active?.tabId !== tabId) return;
+  const active = await withActivationLock(async () => {
+    const current = await getActivePage();
+    if (current?.tabId !== tabId) return null;
+    await setActivePage({ ...current, navigationPending: true });
+    return current;
+  });
+  if (!active) return;
   await recording.stop();
   try {
     if (await getBridgeSession()) {
@@ -819,9 +831,28 @@ async function clearActivePageForNavigation(tabId) {
   } catch {
     // The bridge also expires browser state if navigation interrupts this best-effort clear.
   } finally {
-    if (await clearActivePageIfMatches(active)) {
-      await syncActionMode({ resetTabIds: [tabId] });
+    await syncActionMode({ resetTabIds: [tabId] });
+  }
+}
+
+async function restoreActivePageAfterNavigation(tabId) {
+  const active = await getActivePage();
+  if (active?.tabId !== tabId || !active.navigationPending) return;
+  try {
+    const target = await chrome.tabs.get(tabId);
+    if (target.status === "loading") return;
+    if (!canRestorePage(active, active, target.url) || !(await getBridgeSession())) {
+      await clearActivePageIfMatches(active);
+      return;
     }
+    // Idempotent enable, re-authorized against this exact pending activation by
+    // registerActivePage. A close, disconnect or newer tab activation wins.
+    await toggleTab(target, active);
+  } catch {
+    // Revoked activeTab access or a closed/replaced document needs a new click.
+    await clearActivePageIfMatches(active);
+  } finally {
+    await syncActionMode({ resetTabIds: [tabId] });
   }
 }
 
@@ -832,17 +863,18 @@ async function activeTab() {
   return tab;
 }
 
-async function toggleTab(tab = null) {
+async function toggleTab(tab = null, restoreOwner = null) {
   const target = tab || await activeTab();
+  const message = restoreOwner ? { type: "VIBINK_RESTORE", owner: restoreOwner } : { type: "VIBINK_TOGGLE" };
   let response;
   try {
-    response = await chrome.tabs.sendMessage(target.id, { type: "VIBINK_TOGGLE" });
+    response = await chrome.tabs.sendMessage(target.id, message);
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
       files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"],
     });
-    response = await chrome.tabs.sendMessage(target.id, { type: "VIBINK_TOGGLE" });
+    response = await chrome.tabs.sendMessage(target.id, message);
   }
   if (!response?.ok) throw new Error(response?.error || "Vibink could not activate this page.");
   return response;
@@ -938,8 +970,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status !== "loading") return;
-  void clearActivePageForNavigation(tabId);
+  if (changeInfo.status === "loading") void runNavigationTransition(() => clearActivePageForNavigation(tabId)).catch(() => undefined);
+  if (changeInfo.status === "complete") void runNavigationTransition(() => restoreActivePageAfterNavigation(tabId)).catch(() => undefined);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -1014,6 +1046,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         message.pageInstanceId,
         message.enabled,
         message.activationEpoch,
+        message.restoreOwner,
       ));
     default:
       return false;

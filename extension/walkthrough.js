@@ -36,7 +36,7 @@
       areaRecord.setAttribute("aria-pressed", String(recording));
       areaRecord.title = recording ? "Stop GIF recording" : "Record selected area as a looping GIF";
       areaRecord.setAttribute("aria-label", areaRecord.title);
-      for (const action of ["snapshot", "copy"]) areaActions.querySelector(`[data-area-action='${action}']`).disabled = recording;
+      for (const action of ["snapshot", "copy", "download"]) areaActions.querySelector(`[data-area-action='${action}']`).disabled = recording;
       status.textContent = session && recording ? "Recording GIF (10s max)" : session && gif ? "GIF ready for next issue" : "";
     }
     const recordMessage = (action, extra = {}) => send({ type: "VIBINK_RECORDING", action, pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch, ...extra });
@@ -98,7 +98,7 @@
       if (session !== startedSession) return;
       if (!result.ok) {
         session = null; state.sequence++; refresh();
-        showToast("Sharing could not start. Reconnect and reopen the toolbar.");
+        // The enabled toolbar heartbeat retries sharing with the existing pairing.
       }
     }
     window.addEventListener("pointermove", (event) => {
