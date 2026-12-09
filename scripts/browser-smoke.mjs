@@ -61,16 +61,20 @@ function rpcClient(child) {
     }
     pending.clear();
   });
-  return async (name, args = {}) => {
+  const rpc = async (method, params = {}) => {
     const id = ++sequence;
-    const result = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Bridge tool timed out: ${name}`)); }, 10000);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Bridge request timed out: ${method}`)); }, 10000);
       pending.set(id, { resolve, reject, timer });
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } })}\n`);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
-    if (result.isError) throw new Error(`Bridge rejected ${name}: ${result.content?.[0]?.text}`);
-    return JSON.parse(result.content[0].text);
   };
+  const raw = async (name, args = {}) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    if (result.isError) throw new Error(`Bridge rejected ${name}: ${result.content?.[0]?.text}`);
+    return result;
+  };
+  return Object.assign(async (name, args = {}) => JSON.parse((await raw(name, args)).content[0].text), { rpc, raw });
 }
 
 async function startBridge(extensionId) {
@@ -178,6 +182,16 @@ try {
     };
   });
   const { baseUrl, tool } = await startBridge(extensionId);
+  const initialized = await tool.rpc("initialize", { protocolVersion:"2024-11-05", capabilities:{}, clientInfo:{name:"vibink-browser-smoke",version:"1.0.0"} });
+  const catalog = await tool.rpc("tools/list");
+  const viewSchema = catalog.tools.find(entry => entry.name === "vibink_get_view")?.inputSchema;
+  assert.deepEqual(viewSchema?.properties.region.enum, ["auto", "area", "viewport"]);
+  assert.deepEqual(Object.keys(viewSchema.properties.rect.properties).sort(), ["height", "width", "x", "y"]);
+  assert.ok(catalog.tools.some(entry => entry.name === "vibink_export_capture"));
+  assert.match(initialized.instructions, /You CAN see/);
+  assert.equal(initialized.serverInfo.version, JSON.parse(await readFile(join(project,"package.json"),"utf8")).version);
+  await writeFile(join(artifacts,"fresh-mcp-schema.json"), JSON.stringify({serverInfo:initialized.serverInfo,viewSchema,exportSchema:catalog.tools.find(entry => entry.name === "vibink_export_capture").inputSchema,instructions:initialized.instructions},null,2));
+  report.checks.push(`Fresh STDIO initialize/tools-list handshake advertises ${initialized.serverInfo.version}, native rectangle capture, exact-image export and screen-access instructions.`);
   const info = await tool("vibink_connection_info");
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message.slice(0, 240)));

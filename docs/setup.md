@@ -78,13 +78,13 @@ Multiple open Codex tasks each start their own private bridge. The first normall
 5. Click the Vibink extension action. This is the required temporary `activeTab` access gesture; there is no safe URL flag that silently starts the extension.
 6. On first use or after disconnecting, paste the complete string into **Connection string** and choose **Connect**. There is no task picker or separate PIN field in Vibink 2.3.0.
 7. After pairing, clicking Vibink while the toolbar is idle opens it directly. When the toolbar is already open on the current tab, the icon opens the management card; choose **Hide toolbar** to stay paired or **Disconnect** to revoke the session.
-8. Use the compact vertical labelled toolbar. Select taps one component and drag-selects an area; a second tap on the same component or inside the active area deselects without removing ink. Pen, Highlight, Arrow, Shape, Text, Ruler, and Eraser remain separate tools. Shape activates on the first click; click it again to choose Rectangle, Rounded rectangle, or Circle. On a mouse laptop the toolbar stays dense; Surface Hub / touch-only screens keep the larger targets.
+8. Use the compact vertical labelled toolbar. Select taps one component and drag-selects an area. Drag inside an existing area to move it, use its handles to resize, or use its Close control to clear it. Pen, Highlight, Arrow, Shape, Text, Ruler, and Eraser remain separate tools. Shape activates on the first click; click it again to choose Rectangle, Rounded rectangle, or Circle. On a mouse laptop the toolbar stays dense; Surface Hub / touch-only screens keep the larger targets.
 9. Let Codex inspect Vibink state. Review and authorize source changes using the normal Codex workflow.
 10. Refresh and review. Codex may publish colored assistant marks or one adjustable visual proposal. Proposal approval confirms visual direction only. When Codex asks **Is this good enough?**, choose **Needs tweaks** to keep selection/ink or **Looks good** to clear the current user context while staying paired.
 
 The toolbar X means **Hide toolbar — still connected**. Hiding clears the visible, viewport-bound context but preserves the paired task session. Use the prominent Disconnect action in Vibink's management card when the task should lose access entirely.
 
-Vibink activation is not capture or diagnostics consent. Clicking the capture control is the complete consent gesture for one current visible tab frame; there is no second prompt. Choose it only when needed and only after checking the page for sensitive information. Diagnostics requires its own session opt-in.
+Opening the toolbar enables Share view: the paired agent may request fresh visible-tab or bounded-area screenshots while it stays open. Hiding or closing the toolbar stops sharing. There is no separate Capture button or sharing toggle. Area recording and diagnostics each require their own explicit action.
 
 ## Assistant suggestions
 
@@ -150,7 +150,11 @@ Stop diagnostics immediately after the current issue is understood. A user denia
 
 ## Screenshot consent
 
-A one-shot screenshot requires a click on Vibink's capture control. That click is the explicit consent—there is no second prompt—and it captures only the current visible tab frame for the local session. Vibink must not turn that action into continuing background capture.
+Opening the toolbar intentionally enables on-demand screenshots for the paired agent. It does not start recording or diagnostics. Close or hide the toolbar to stop Share view; Disconnect also revokes the paired session.
+
+For “screenshot the Prints pane,” the agent locates its bounds, then calls `vibink_get_view` with a viewport-normalized `rect`. Vibink shows that rectangle, captures and crops inside the extension, flashes and plays its shutter sound when browser audio is enabled, and returns the region image directly. The agent must not replace this flow with an external crop. A prior owner-drawn selection is optional; `region: area` captures it when present. Snapshot and Copy also make the selected-area image available to the agent.
+
+The MCP image can be displayed directly. For owner-authorized delegation, `vibink_export_capture` exports its exact `captureId` to a private temporary local path. Other chats on the same computer can read that image without reconnecting the browser. Export does not itself send a message or authorize delegation; see [walkthrough.md](walkthrough.md) for lifetime and privacy limits.
 
 Captured pixels can contain information that structured redaction cannot recognize. Inspect the page first and do not capture customer, employee, financial, medical, authentication, or other sensitive information. Clear the capture after Codex inspects it.
 
@@ -175,18 +179,18 @@ For an authorized workflow publication, the package job records the exact tagged
 - **The old chat exited before Disconnect:** copy the popup's recovery prompt, obtain a fresh connection string, paste it and press **Connect**. Vibink 2.3.0 rechecks the old bridge and asks before clearing an unreachable connection. That clears only the browser credential and local overlay; the old server session remains until its bridge stops or the session expires.
 - **Saving a learning says the brain is busy:** wait for the active save to finish. If a crashed process left the lock behind, stop every Vibink bridge first, then remove only `<Vibink repository>\brain\.vibink-write.lock` and retry; never remove an active lock.
 - **The action says the page is unsupported:** switch from a Chrome-protected page, PDF viewer, or store page to a normal HTTP/HTTPS tab.
-- **The icon shows `!`:** click it to open recovery, copy the prompt to your agent, then paste its current connection string and press **Connect**.
+- **The icon shows an amber dot:** click it to open recovery, copy the prompt to your agent, then paste its current connection string and press **Connect**.
 - **The Hub cannot reach the bridge:** use the exact numeric private IP and reported port, confirm both devices are on the same private network, and allow Node on the Private firewall profile only.
-- **The popup says the Codex task is using an older bridge:** replacing or reloading the extension does not restart an already-open task's bridge process. Start a fresh Codex task, ask it to **Connect Vibink**, and use that task's newly reported address and PIN.
+- **The agent sees `vibink_get_view({})` without region parameters, or the popup reports an older bridge:** updating files, reloading Chrome, and re-pairing do not restart an existing MCP process. Open Codex **Settings → MCP servers** and restart **Vibink** ([official MCP setup](https://learn.chatgpt.com/docs/extend/mcp)). If the intended chat still exposes the old schema, fully quit and reopen Codex. Verify `vibink_get_view` exposes `region` and `rect`, and `vibink_export_capture` exists, before asking that chat for a new connection string. Reconnect with that exact value. A successful pairing or new PIN alone is not proof of a bridge upgrade.
 - **Pairing fails:** ask Codex for a fresh connection string and paste the complete value before its PIN expires.
 - **The overlay cannot control the page:** switch back to Interact mode, then reload and click Vibink again if the page navigated.
 - **No diagnostics appear:** diagnostics are off by default; explicitly consent for this session, and remember that only bounded sanitized categories are eligible.
-- **Capture was discarded:** return to the intended visible tab and press Capture again without switching tabs or changing page context during the one-frame capture.
+- **Capture was discarded:** return to the intended visible tab with its toolbar open and retry the agent view or selected-area Snapshot without switching tabs or changing page context during capture.
 - **Marks point to stale content:** reload/reselect after navigation, resize, or scroll; Vibink intentionally invalidates old spatial context.
 
 ## Walkthrough issue intake
 
-Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). This opt-in evidence flow is separate from one-shot Capture and repository brain learnings.
+Owner-enabled walkthrough sharing, private durable issue evidence, save-then-clear and selected-area looping GIFs are documented in [walkthrough.md](walkthrough.md). Issue recording is a separate explicit action from ordinary Share view and repository brain learnings.
 
 ## Preview the UI without bundling
 

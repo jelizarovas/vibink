@@ -13,7 +13,9 @@ Agents now get explicit instructions for seeing the paired browser screen during
 
 Replace the files in your unpacked-extension folder with `vibink-2.4.1.zip`, click **Reload** at `chrome://extensions`, and refresh the application tab.
 
-Update the bridge checkout to 2.4.1, then restart the intended chat's Vibink MCP connection or start a new chat to load the updated tools and instructions. Reconnect using its new connection string. Existing chats keep their running bridge until restarted.
+Update the bridge checkout to 2.4.1. In Codex **Settings → MCP servers**, restart **Vibink** to load the updated tools and instructions. If the intended chat still exposes the older schema, fully quit and reopen Codex, then check discovery again. Re-pairing in the extension alone does not restart the bridge; even a successful new PIN can belong to an older running process.
+
+Before reconnecting, verify that the intended chat exposes `vibink_get_view` with `region` and `rect` parameters plus `vibink_export_capture`. Obtain a new connection string from that chat and use it to reconnect the extension. See [setup troubleshooting](setup.md#troubleshooting) for the named-area capture flow.
 
 ## Distribution and verification
 

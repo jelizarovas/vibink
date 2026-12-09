@@ -27,6 +27,44 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   assert.equal(view.route, "/");
   report.checks.push("Fresh screenshot retrieved through the real capture API after opening the toolbar without a separate sharing or capture action.");
   await clickShadow(page,cdp,"data-tool","hand");
+  // Agent-defined region: no owner-drawn selection and no cropping by the test.
+  assert.equal((await snapshot()).browser.areaSelection, null);
+  await page.evaluate(() => {
+    const pane=document.createElement("section"); pane.id="agent-area-fixture";
+    pane.style.cssText="position:fixed;left:320px;top:225px;width:640px;height:270px;background:#173b43;color:white;z-index:100;padding:24px;box-sizing:border-box;font:24px sans-serif";
+    pane.textContent="Prints — synthetic capture fixture"; document.body.append(pane);
+  });
+  await inspect("class","vb-capture-indicator",function () {
+    this.__captureObservations=[];
+    this.__captureObserver=new MutationObserver(() => {
+      const rect=this.getBoundingClientRect();
+      this.__captureObservations.push({hidden:this.hidden,done:this.dataset.done,x:rect.x,y:rect.y,width:rect.width,height:rect.height});
+    });
+    this.__captureObserver.observe(this,{attributes:true});
+  });
+  const audioNodes=[];
+  const observeAudio = event => audioNodes.push(event.node.nodeType);
+  cdp.on("WebAudio.audioNodeCreated",observeAudio); await cdp.send("WebAudio.enable");
+  await page.waitForTimeout(550);
+  const native = await tool.raw("vibink_get_view", {rect:{x:.25,y:.25,width:.5,height:.3}});
+  const nativeMeta=JSON.parse(native.content.find(block=>block.type==="text").text);
+  const nativeImage=native.content.find(block=>block.type==="image");
+  assert.equal(nativeImage?.mimeType,"image/png");
+  const nativeBytes=Buffer.from(nativeImage.data,"base64");
+  assert.equal(nativeBytes.readUInt32BE(16),640); assert.equal(nativeBytes.readUInt32BE(20),270);
+  assert.deepEqual(nativeMeta.captureRect,{x:.25,y:.25,width:.5,height:.3});
+  await writeFile(join(artifacts,"agent-native-area.png"),nativeBytes);
+  await page.screenshot({path:join(artifacts,"agent-area-feedback.png")});
+  const observations=await inspect("class","vb-capture-indicator",function () {this.__captureObserver.disconnect();return this.__captureObservations;});
+  for (const done of ["false","true"]) assert.ok(observations.some(item=>!item.hidden && item.done===done && item.x===320 && item.y===225 && item.width===640 && item.height===270),JSON.stringify(observations));
+  assert.ok(audioNodes.some(type=>/BufferSource/.test(type)),JSON.stringify(audioNodes));
+  cdp.off("WebAudio.audioNodeCreated",observeAudio); await cdp.send("WebAudio.disable");
+  const nativeHandoff=await tool("vibink_export_capture",{capture_id:nativeMeta.captureId});
+  assert.deepEqual(await readFile(nativeHandoff.path),nativeBytes);
+  await writeFile(join(artifacts,"agent-area-proof.json"),JSON.stringify({captureRect:nativeMeta.captureRect,width:640,height:270,mimeType:nativeImage.mimeType,observations,audioNodes,exportMatchesMcpImage:true},null,2));
+  await page.evaluate(() => document.querySelector("#agent-area-fixture").remove());
+  assert.equal((await snapshot()).browser.areaSelection,null);
+  report.checks.push("Agent requested a named fixture pane with normalized rect and no selection; MCP returned a native 640x270 PNG, visible matching outline/flash and WebAudio shutter source, and exported exactly the returned image bytes. Physical speaker output was not measured.");
   await setShortcut(false);await page.waitForTimeout(100);await page.keyboard.press("~");await page.waitForTimeout(100);
   assert.equal((await snapshot()).browser.tool,"interact","disabled shortcut leaves tool unchanged in already-open overlay");
   await setShortcut(true);await page.waitForTimeout(100);await page.keyboard.press("~");
