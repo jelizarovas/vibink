@@ -27,8 +27,8 @@ const runActionTransition = createSerialQueue();
 const runNavigationTransition = createSerialQueue();
 let disconnecting = false;
 let tabActivationRevision = 0;
-const recording = createRecordingController({ assertActivePage, getBridgeSession });
 const viewport = createViewportController();
+const recording = createRecordingController({ assertActivePage, getBridgeSession, viewport });
 
 function parseIpv4(hostname) {
   const value = String(hostname || "");
@@ -1002,12 +1002,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return message.type==="VIBINK_GET_VIEWPORT" ? viewport.status(sender.tab.id) : viewport.set(sender.tab.id,message.mode,message.natural,validate);
       })());
     case "VIBINK_RECORDING":
-      return respondAsync(sendResponse,(async()=>{
-        if(message.action==="start" && (await viewport.status(sender.tab?.id)).mode!=="full") {
-          throw new Error("Switch to Full view before recording an area GIF.");
-        }
-        return recording.handle(message,sender);
-      })());
+      return respondAsync(sendResponse,recording.handle(message,sender));
+    case "VIBINK_RECORDING_FRAME":
+      if(sender.tab || sender.id!==chrome.runtime.id || sender.url!==chrome.runtime.getURL("recorder.html")) {
+        sendResponse({ok:false,error:"Recording frames are private to the extension recorder."});return false;
+      }
+      return respondAsync(sendResponse,recording.frame());
     case "VIBINK_FIND_TASKS":
       if (sender.tab || sender.url !== chrome.runtime.getURL(POPUP_PATH)) {
         sendResponse({ ok: false, error: "Find tasks from the Vibink popup." });

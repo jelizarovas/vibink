@@ -7,8 +7,8 @@ function stop(discard = false) {
   active = null;
   if (!current) { if (discard) completed = null; return; }
   clearInterval(current.timer);
-  current.stream.getTracks().forEach((track) => track.stop());
-  current.video.srcObject = null;
+  current.stream?.getTracks().forEach((track) => track.stop());
+  if(current.video)current.video.srcObject = null;
   if (!discard && current.frames.length >= 2) {
     const bytes = encodeGif(current.canvas.width, current.canvas.height, current.frames);
     let binary = "";
@@ -29,32 +29,56 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     completed = null;
     const r = message.rect;
     if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.x + r.width > 1.001 || r.y + r.height > 1.001) throw new Error("Select an area first.");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId } } });
+    const responsive=Boolean(message.firstFrame);
+    const stream = responsive ? null : await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId } } });
+    const decode = async dataUrl => createImageBitmap(await (await fetch(dataUrl)).blob());
+    let first=null;
     try {
-      const video = document.createElement("video"); video.muted = true; video.srcObject = stream; await video.play();
-      const width = video.videoWidth * r.width, height = video.videoHeight * r.height;
+      const video = responsive ? null : document.createElement("video");
+      if(video){video.muted = true; video.srcObject = stream; await video.play();}
+      if(responsive)first=await decode(message.firstFrame);
+      const width = responsive ? first.width : video.videoWidth * r.width, height = responsive ? first.height : video.videoHeight * r.height;
       const scale = Math.min(1, 384 / width, 216 / height);
       const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
       const context = canvas.getContext("2d", { willReadFrequently: true });
       const current = { stream, video, canvas, frames: [], pointer: message.pointer || null, heartbeat: Date.now(), started: Date.now(), last: Date.now(), timer: null };
       active = current;
-      stream.getVideoTracks()[0].addEventListener("ended", () => stop());
-      const frame = () => {
+      stream?.getVideoTracks()[0].addEventListener("ended", () => stop());
+      let pending=false;
+      const frame = async () => {
         if (active !== current) return;
         if (Date.now() - current.heartbeat > 1500 || Date.now() - current.started >= 10000 || current.frames.length >= 80) { stop(); return; }
-        context.drawImage(video, r.x * video.videoWidth, r.y * video.videoHeight, width, height, 0, 0, canvas.width, canvas.height);
-        const p = current.pointer;
-        if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) {
-          drawPointer(context, (p.x - r.x) / r.width * canvas.width, (p.y - r.y) / r.height * canvas.height);
-        }
-        const now = Date.now();
-        if (current.frames.length) current.frames.at(-1).delay = now - current.last;
-        current.last = now;
-        current.frames.push({ pixels: indexedPixels(context.getImageData(0, 0, canvas.width, canvas.height).data), delay: 125 });
+        if(pending)return;
+        pending=true;
+        let bitmap=null;
+        try {
+          if(responsive) {
+            if(first){bitmap=first;first=null;}
+            else {
+              const result=await chrome.runtime.sendMessage({type:"VIBINK_RECORDING_FRAME"});
+              if(!result?.ok)throw new Error(result?.error || "Recording stopped.");
+              bitmap=await decode(result.dataUrl);
+            }
+            if(active!==current)return;
+            if(bitmap.width!==width || bitmap.height!==height)throw new Error("Recording viewport changed.");
+            context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+          } else context.drawImage(video, r.x * video.videoWidth, r.y * video.videoHeight, width, height, 0, 0, canvas.width, canvas.height);
+          const p = current.pointer;
+          if (p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) {
+            drawPointer(context, (p.x - r.x) / r.width * canvas.width, (p.y - r.y) / r.height * canvas.height);
+          }
+          const now = Date.now();
+          if (current.frames.length) current.frames.at(-1).delay = now - current.last;
+          current.last = now;
+          current.frames.push({ pixels: indexedPixels(context.getImageData(0, 0, canvas.width, canvas.height).data), delay: 125 });
+        } catch { if(active===current)stop(true); }
+        finally {bitmap?.close();pending=false;}
       };
-      frame(); current.timer = setInterval(frame, 125);
+      await frame();
+      if(active!==current)throw new Error("Could not start recording this area.");
+      current.timer = setInterval(frame, 125);
       return { ok: true, recording: true };
-    } catch (error) { stream.getTracks().forEach((track) => track.stop()); throw error; }
+    } catch (error) { first?.close();stream?.getTracks().forEach((track) => track.stop()); throw error; }
   };
   run().then(respond, (error) => respond({ ok: false, error: error.message }));
   return true;

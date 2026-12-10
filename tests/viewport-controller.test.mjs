@@ -43,3 +43,14 @@ test('responsive screenshots use the live scrolled viewport and fixed screenshot
   assert.equal(await f.controller.capture(1),'data:image/png;base64,png');
   assert.deepEqual(f.calls.find(call=>call[0]==='Page.captureScreenshot')[2].clip,{x:0,y:240,width:390,height:844,scale:1});
 });
+test('recording frames crop the logical viewport with stable pixel rounding and bounded size',async()=>{
+  const f=fixture();await f.controller.set(1,'mobile',{},f.validate);
+  await f.controller.capture(1,{x:20/390,y:520/844,width:160/390,height:120/844});
+  assert.deepEqual(f.calls.findLast(call=>call[0]==='Page.captureScreenshot')[2].clip,{x:20,y:760,width:160,height:120,scale:1});
+  await f.controller.capture(1,{x:0,y:0,width:1,height:1});
+  const clip=f.calls.findLast(call=>call[0]==='Page.captureScreenshot')[2].clip;
+  assert.ok(clip.width*clip.scale<=384 && clip.height*clip.scale<=216);
+  const before=f.calls.length;
+  await assert.rejects(f.controller.capture(1,{x:-1,y:0,width:1,height:1}),/Select an area/);
+  assert.equal(f.calls.slice(before).some(call=>call[0]==='Page.captureScreenshot'),false);
+});

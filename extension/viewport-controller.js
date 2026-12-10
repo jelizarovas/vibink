@@ -64,12 +64,19 @@ export function createViewportController(api = chrome) {
         return {ok:true,mode,width,height};
       } catch(error) { await reset(tabId);throw error; }
     }),
-    capture: tabId => serial(async()=>{
+    capture: (tabId,rect=null) => serial(async()=>{
       const current=await read();
       if(!current || current.tabId!==tabId || current.mode==="full") return null;
       const {cssVisualViewport:viewport}=await api.debugger.sendCommand({tabId},"Page.getLayoutMetrics");
       if(!viewport || viewport.clientWidth<1 || viewport.clientHeight<1) throw new Error("Responsive viewport is not ready. Try the capture again.");
-      const result=await api.debugger.sendCommand({tabId},"Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:true,clip:{x:viewport.pageX,y:viewport.pageY,width:viewport.clientWidth,height:viewport.clientHeight,scale:1}});
+      const clip={x:viewport.pageX,y:viewport.pageY,width:viewport.clientWidth,height:viewport.clientHeight,scale:1};
+      if(rect) {
+        if(![rect.x,rect.y,rect.width,rect.height].every(Number.isFinite) || rect.x<0 || rect.y<0 || rect.width<=0 || rect.height<=0 || rect.x+rect.width>1.001 || rect.y+rect.height>1.001)throw new Error("Select an area first.");
+        clip.x=Math.round(clip.x+rect.x*viewport.clientWidth);clip.y=Math.round(clip.y+rect.y*viewport.clientHeight);
+        clip.width=Math.max(1,Math.round(clip.width*rect.width));clip.height=Math.max(1,Math.round(clip.height*rect.height));
+        clip.scale=Math.min(1,384/clip.width,216/clip.height);
+      }
+      const result=await api.debugger.sendCommand({tabId},"Page.captureScreenshot",{format:"png",fromSurface:true,captureBeyondViewport:true,clip});
       return `data:image/png;base64,${result.data}`;
     }),
   };

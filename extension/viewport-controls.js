@@ -15,9 +15,11 @@
       invalidate();
       try {
         const result=await send({...request('VIBINK_SET_VIEWPORT'),mode:button.dataset.viewport,natural:{width:innerWidth,height:innerHeight}});
-        if(result.ok)apply(result.mode);
-        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        if(state.enabled)invalidate();
+        if(result.ok) {
+          apply(result.mode);
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          if(state.enabled)invalidate();
+        }
         if(!result.ok && state.enabled)showToast(result.error || 'Could not change viewport.');
       } finally {busy=false;row.removeAttribute('aria-busy');for(const control of row.querySelectorAll('button'))control.disabled=false;}
     });
