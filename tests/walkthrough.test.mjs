@@ -11,6 +11,34 @@ import { createWalkthroughCommands, walkthroughContext } from "../bridge/walkthr
 
 const gifUrl = (frames = 2) => `data:image/gif;base64,${Buffer.from(encodeGif(2, 2, Array.from({ length: frames }, (_, i) => ({ pixels: Uint8Array.of(i, 7, 224, 255), delay: 125 })))).toString("base64")}`;
 
+test("responsive recording uses private bounded frames and rejects stale or hidden-page requests",async()=>{
+  const owner={tabId:2,pageInstanceId:"page",activationEpoch:3};
+  const calls=[];let visible=2,present=false,paired=true;
+  const context=vm.createContext({chrome:{
+    runtime:{async sendMessage(message){calls.push(message);return {ok:true};}},
+    offscreen:{async hasDocument(){return present;},async closeDocument(){present=false;},async createDocument(options){present=true;calls.push(options);}},
+    tabs:{async query(){return [{id:visible}];}},tabCapture:{async getMediaStreamId(){throw Error("Must not use the letterboxed stream");}}
+  }});
+  vm.runInContext((await readFile(new URL("../extension/recording-controller.js",import.meta.url),"utf8")).replace("export function","function"),context);
+  const rect={x:.1,y:.2,width:.3,height:.4};
+  const viewport={async status(){return {mode:"mobile"};},async capture(tabId,area){assert.equal(tabId,2);assert.equal(area,rect);return "data:image/png;base64,fixture";}};
+  const controller=context.createRecordingController({assertActivePage:async()=>owner,getBridgeSession:async()=>paired?{}:null,viewport});
+  await assert.rejects(controller.handle({action:"start"},{tab:{id:2,windowId:1}}),/Select an area/);
+  assert.equal(calls.length,0);
+  await controller.handle({action:"start",pageInstanceId:"page",activationEpoch:3,rect},{tab:{id:2,windowId:1}});
+  assert.equal(calls[0].reasons[0],"BLOBS");assert.ok(calls[1].firstFrame);assert.equal(calls[1].streamId,null);
+  assert.ok((await controller.frame()).dataUrl);
+  visible=9;await assert.rejects(controller.frame(),/Return to the Vibink tab/);visible=2;
+  paired=false;await assert.rejects(controller.frame(),/Reconnect/);paired=true;
+  let release,started;
+  const capturing=new Promise(resolve=>{started=resolve;});
+  viewport.capture=async()=>{started();return new Promise(resolve=>{release=()=>resolve("data:image/png;base64,late");});};
+  const late=controller.frame();await capturing;
+  const stopped=controller.stop(owner);release();
+  await assert.rejects(late,/context changed/);await stopped;
+  await assert.rejects(controller.frame(),/context changed/);
+});
+
 test("late cleanup from an old page cannot stop the successor recording", async () => {
   let closed = 0, present = false;
   const owner = { tabId: 2, pageInstanceId: "new-page", activationEpoch: 3 };
@@ -21,7 +49,7 @@ test("late cleanup from an old page cannot stop the successor recording", async 
   } });
   vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace("export function", "function"), context);
   const controller = context.createRecordingController({ assertActivePage: async () => owner, getBridgeSession: async () => ({}) });
-  await controller.handle({ action: "start", pageInstanceId: owner.pageInstanceId, activationEpoch: owner.activationEpoch }, { tab: { id: 2, windowId: 1 } });
+  await controller.handle({ action: "start", pageInstanceId: owner.pageInstanceId, activationEpoch: owner.activationEpoch, rect:{x:0,y:0,width:.5,height:.5} }, { tab: { id: 2, windowId: 1 } });
   await controller.stop({ tabId: 1, pageInstanceId: "old-page", activationEpoch: 2 });
   assert.equal(closed, 0); assert.equal(present, true);
   await controller.stop(owner);

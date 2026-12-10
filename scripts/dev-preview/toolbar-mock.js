@@ -22,6 +22,7 @@ globalThis.chrome = {
     sendMessage(message, callback) {
       let result = { ok: false, error: 'This action needs the installed extension. No data was captured or sent.' };
       if (message.type === 'VIBINK_STATE_CHANGED') result = { ok: true, activationEpoch: 1 };
+      if (message.type === 'VIBINK_GET_VIEWPORT') result = { ok:true, mode:'full' };
       if (message.type === 'VIBINK_BRIDGE_REQUEST') {
         result = previewState === 'offline' ? { ok: false, error: 'Simulated offline bridge.' } : { ok: true };
         if (result.ok && message.path === '/feedback') {

@@ -16,6 +16,7 @@ async function harness(fetchImpl) {
   });
   const event = { addListener() {} };
   const chrome = {
+    debugger: { onDetach:event },
     offscreen: { async hasDocument() { return false; } },
     storage: { local: area(local), session: area(session) },
     permissions: { async contains() { return true; } },
@@ -33,6 +34,7 @@ async function harness(fetchImpl) {
     vm.runInContext(await readFile(new URL(`../extension/${file}`, import.meta.url), "utf8"), context);
   }
   vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace("export function", "function"), context);
+  vm.runInContext((await readFile(new URL("../extension/viewport-controller.js", import.meta.url), "utf8")).replace(/^export /gm,""), context);
   const source = (await readFile(new URL("../extension/background.js", import.meta.url), "utf8"))
     .replace(/^import .*;\r?\n/gm, "")
     .replace("void syncActionMode();", "");

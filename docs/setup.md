@@ -192,6 +192,8 @@ For an authorized workflow publication, the package job records the exact tagged
 
 ## Reuse an established connection
 
+The toolbar's **Mobile / Laptop / Full** controls change the current tab's responsive layout while keeping its paired chat. This feature adds Chrome's debugger permission and debugging notice; see [responsive preview](responsive-preview.md) for presets, cleanup and DevTools limitations.
+
 The five-minute PIN is only for initial pairing. The endpoint is remembered; the paired credential stays in extension session storage for up to eight hours. Ordinary refreshes, hard refreshes and brief transport failures reuse that session. During a transient drop, leave the Connection string field empty and press Connect to retry the saved session; the toolbar and open popup also retry automatically. Paste a new connection string only to deliberately update the endpoint or establish a genuinely new pairing.
 
 Close/Hide stops sharing but keeps pairing. Explicit Disconnect revokes it. A bridge restart, expired/revoked session or loss of extension session storage requires a fresh pairing; an expired initial PIN alone does not. Credentials are not saved durably. Recovery targets the saved endpoint and does not discover, switch to or revoke another chat's bridge.

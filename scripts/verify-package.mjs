@@ -22,7 +22,7 @@ const expectedIconPaths = {
   48: "vibink-icon-48.png",
   128: "vibink-icon-128.png",
 };
-const expectedPermissions = Object.freeze(["activeTab", "scripting", "storage", "tabCapture", "offscreen"]);
+const expectedPermissions = Object.freeze(["activeTab", "scripting", "storage", "tabCapture", "offscreen", "debugger"]);
 const expectedHostPermissions = Object.freeze([
   "http://127.0.0.1/*",
   "http://localhost/*",
@@ -186,7 +186,7 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
     readFile(join(packageDirectory, "content.js"), "utf8"),
   ]);
   assert(
-    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"]'),
+    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "content.js"]'),
     "Packaged background.js must inject compatibility helpers before content.js.",
   );
   assert(

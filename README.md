@@ -27,6 +27,8 @@ The ZIP contains the browser extension. The local bridge runs from the repositor
 
 The extension uses Chrome's temporary `activeTab` grant to inject Vibink only after a user click. Opening the toolbar enables on-demand view sharing; hiding it stops sharing. Area recording and diagnostics each require a separate action.
 
+**Mobile / Laptop / Full** in the toolbar changes the same live tab's layout viewport without another tab or pairing. Responsive preview uses Chrome's debugger permission and notice; [read the behavior and limitations](docs/responsive-preview.md).
+
 ## Local architecture
 
 ```text
