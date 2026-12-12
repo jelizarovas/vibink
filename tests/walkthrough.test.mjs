@@ -19,7 +19,8 @@ test("responsive recording uses private bounded frames and rejects stale or hidd
     offscreen:{async hasDocument(){return present;},async closeDocument(){present=false;},async createDocument(options){present=true;calls.push(options);}},
     tabs:{async query(){return [{id:visible}];}},tabCapture:{async getMediaStreamId(){throw Error("Must not use the letterboxed stream");}}
   }});
-  vm.runInContext((await readFile(new URL("../extension/recording-controller.js",import.meta.url),"utf8")).replace("export function","function"),context);
+  vm.runInContext(await readFile(new URL("../extension/lifecycle.js", import.meta.url), "utf8"), context);
+  vm.runInContext((await readFile(new URL("../extension/recording-controller.js",import.meta.url),"utf8")).replace(/^import .*;\r?\n/gm,"").replace("export function","function"),context);
   const rect={x:.1,y:.2,width:.3,height:.4};
   const viewport={async status(){return {mode:"mobile"};},async capture(tabId,area){assert.equal(tabId,2);assert.equal(area,rect);return "data:image/png;base64,fixture";}};
   const controller=context.createRecordingController({assertActivePage:async()=>owner,getBridgeSession:async()=>paired?{}:null,viewport});
@@ -47,9 +48,20 @@ test("late cleanup from an old page cannot stop the successor recording", async 
     offscreen: { async hasDocument() { return present; }, async closeDocument() { present = false; closed++; }, async createDocument() { present = true; } },
     tabs: { async query() { return [{ id: 2 }]; } }, tabCapture: { async getMediaStreamId() { return "synthetic-stream"; } },
   } });
-  vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace("export function", "function"), context);
+  vm.runInContext(await readFile(new URL("../extension/lifecycle.js", import.meta.url), "utf8"), context);
+  vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm,"").replace("export function", "function"), context);
   const controller = context.createRecordingController({ assertActivePage: async () => owner, getBridgeSession: async () => ({}) });
   await controller.handle({ action: "start", pageInstanceId: owner.pageInstanceId, activationEpoch: owner.activationEpoch, rect:{x:0,y:0,width:.5,height:.5} }, { tab: { id: 2, windowId: 1 } });
+  const old = { ...owner, pageInstanceId: "old-page", activationEpoch: 2 };
+  const delayed = context.createRecordingController({
+    assertActivePage: async (_sender, id) => id === old.pageInstanceId ? old : owner,
+    getBridgeSession: async () => ({}),
+  });
+  await delayed.handle({ action:"start", ...owner, rect:{ x:0,y:0,width:.5,height:.5 } }, { tab:{ id:2,windowId:1 } });
+  const before = closed;
+  await delayed.handle({ action:"cancel", ...old }, { tab:{id:2,windowId:1} });
+  assert.equal(closed, before);
+  closed = 0;
   await controller.stop({ tabId: 1, pageInstanceId: "old-page", activationEpoch: 2 });
   assert.equal(closed, 0); assert.equal(present, true);
   await controller.stop(owner);
@@ -101,4 +113,22 @@ test("walkthrough commands bind session, selection and consent; timeouts do not 
   assert.equal(commands.current(), null);
   const keepAlive = setTimeout(() => {}, 100);
   await assert.rejects(timeout, /did not acknowledge/); clearTimeout(keepAlive);
+});
+
+test("repeated colors compress well below one byte per pixel", () => {
+  const frame = { pixels:new Uint8Array(384 * 216), delay:125 };
+  assert.ok(encodeGif(384,216,[frame,frame]).length < 4096);
+});
+
+test("high-entropy GIF frames stay within the evidence store budget at 80 frames", () => {
+  const pixels = new Uint8Array(384 * 216);
+  let seed = 17;
+  for (let i=0; i<pixels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const frame = { pixels, delay:125 };
+  const header = 801;
+  const frameBytes = encodeGif(384,216,[frame]).length - header;
+  assert.ok(header + frameBytes * 80 < 8 * 1024 * 1024);
 });

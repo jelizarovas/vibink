@@ -158,6 +158,8 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   await page.waitForTimeout(550);
   assert.equal(snapshotDownloads.length,0,"Snapshot must not trigger a download");page.off("download",onSnapshotDownload);
   assert.equal((await snapshot()).browser.capture.id,held.browser.capture.id,"State reads retain the held image");
+  // Change the live page after Snapshot. Both actions must use the held PNG.
+  await page.evaluate(() => { document.querySelector("#snapshot-fixture").style.background = "black"; });
   const downloaded = page.waitForEvent("download");
   await clickShadow(page,cdp,"data-area-action","download");
   const download = await downloaded;
@@ -166,7 +168,9 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
   assert.equal(png.subarray(1,4).toString(),"PNG");
   assert.equal(png.readUInt32BE(16),500); assert.equal(png.readUInt32BE(20),320);
   const downloadedCapture=(await tool.raw("vibink_get_state",{include_capture:true})).content.find(block=>block.type==="image");
+  assert.deepEqual(png,Buffer.from(heldImage.data,"base64"));
   assert.deepEqual(png,Buffer.from(downloadedCapture.data,"base64"));
+  assert.equal((await snapshot()).browser.capture.id,held.browser.capture.id);
   await writeFile(join(artifacts,"selected-area.png"),png);
   await page.context().grantPermissions(["clipboard-read","clipboard-write"]);
   await page.waitForTimeout(550); // captureVisibleTab allows at most two calls per second.

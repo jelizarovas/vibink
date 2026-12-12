@@ -155,3 +155,18 @@ test("handoff rejects context changes during IO and prunes expired exports", asy
   await assert.rejects(readFile(saved.path), { code:"ENOENT" });
   assert.equal((await readFile(replacement.path)).toString(),"xyz");
 });
+
+test("a locked expired handoff is retried without requiring another export", async t => {
+  const parent = await mkdtemp(path.join(os.tmpdir(),"vibink-lock-test-"));
+  let attempts = 0, removed = false;
+  const store = createCaptureHandoffs({parent, ttlMs:20, deleteFile: async file => {
+    if (++attempts === 1) throw Object.assign(Error("locked"), {code:"EBUSY"});
+    await rm(file);
+    removed = true;
+  }});
+  t.after(async () => { await store.close(); await rm(parent,{ recursive:true,force:true }); });
+  const saved = await store.save({ id:"one", mimeType:"image/png", data:"eHl6" });
+  for (let i=0; i<40 && !removed; i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(attempts,2);
+  await assert.rejects(readFile(saved.path),{code:"ENOENT"});
+});

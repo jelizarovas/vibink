@@ -44,7 +44,19 @@
     };
   }
 
+  function validArea(r) {
+    return Boolean(r && [r.x, r.y, r.width, r.height].every(Number.isFinite)
+      && r.x >= 0 && r.y >= 0 && r.width > 0 && r.height > 0
+      && r.x + r.width <= 1.000001 && r.y + r.height <= 1.000001);
+  }
+
+  const presets = Object.freeze({
+    mobile: Object.freeze({ width: 390, height: 844 }),
+    laptop: Object.freeze({ width: 1366, height: 768 }),
+  });
+
   globalThis.__VIBINK_LIFECYCLE__ = Object.freeze({
+    validArea, presets,
     captureContextMatches,
     createSerialQueue,
     sameCredential,

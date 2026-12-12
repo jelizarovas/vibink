@@ -1,3 +1,4 @@
+import "./lifecycle.js";
 import { encodeGif, indexedPixels, drawPointer } from "./gif.js";
 
 let active = null;
@@ -28,7 +29,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.action !== "start" || active) throw new Error("Recorder is unavailable.");
     completed = null;
     const r = message.rect;
-    if (!r || ![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.x + r.width > 1.001 || r.y + r.height > 1.001) throw new Error("Select an area first.");
+    if (!globalThis.__VIBINK_LIFECYCLE__.validArea(r)) throw new Error("Select an area first.");
     const responsive=Boolean(message.firstFrame);
     const stream = responsive ? null : await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId } } });
     const decode = async dataUrl => createImageBitmap(await (await fetch(dataUrl)).blob());

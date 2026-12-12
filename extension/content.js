@@ -684,6 +684,14 @@
   shadow.append(canvas);
   let context = canvas.getContext("2d");
 
+  const outlineLayer = document.createElement("canvas");
+  outlineLayer.className = "vb-selection-outline";
+  outlineLayer.style.cssText = "position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none";
+  outlineLayer.setAttribute("aria-hidden", "true");
+  shadow.append(outlineLayer);
+  const outlineContext = outlineLayer.getContext("2d");
+  const outlines = [];
+
   const selectionHover = document.createElement("canvas");
   selectionHover.className = "vb-select-hover";
   selectionHover.hidden = true;
@@ -730,7 +738,7 @@
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         const { left, right, top, bottom } = annotationBounds(annotation);
         const padding = Math.max(6, Number(annotation.width || 3) / 2 + 3);
-        strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2);
+        strokeSelectionOutline(left-padding,top-padding,Math.max(1,right-left)+padding*2,Math.max(1,bottom-top)+padding*2,context);
       } finally { context = visibleContext; }
       selectionHover.dataset.annotationId = annotation.id;
       selectionHover.hidden = false;
@@ -803,9 +811,14 @@
   shadow.append(areaActions);
   let areaCaptureBusy = false;
   let areaCaptureShared = false;
+  let heldSnapshot = null, snapshotExpiry;
+  function discardSnapshot() {
+    clearTimeout(snapshotExpiry);
+    heldSnapshot = null;
+  }
   const captureControls = globalThis.__VIBINK_CAPTURE_CONTROLS__.create({ shadow, host, state, send, render, publishState, showToast,
     isBusy: () => areaCaptureBusy || Boolean(walkthrough?.summary()?.recording),
-    onCommit: rect => { walkthrough?.invalidate(); state.areaSelection.candidates = likelyTargetsInArea(rect); },
+    onCommit: rect => { discardSnapshot(); walkthrough?.invalidate(); state.areaSelection.candidates = likelyTargetsInArea(rect); },
   });
 
   function positionAreaActions() {
@@ -828,7 +841,12 @@
     areaActions.style.left = `${candidates[0].x}px`; areaActions.style.top = `${candidates[0].y}px`;
   }
 
-  async function captureAreaPng() {
+  async function captureAreaPng(action) {
+    if (action !== "snapshot" && heldSnapshot?.area === state.areaSelection
+        && heldSnapshot.expires > Date.now()) {
+      areaCaptureShared = heldSnapshot.shared;
+      return heldSnapshot.image;
+    }
     const rect = { ...state.areaSelection.rect };
     const epoch = state.activationEpoch, revision = state.contextRevision;
     let sequence = state.sequence;
@@ -836,14 +854,22 @@
     const matches = () => state.enabled && state.activationEpoch === epoch && state.contextRevision === revision
       && state.sequence === sequence && viewportFingerprint() === viewport && JSON.stringify(state.areaSelection?.rect) === JSON.stringify(rect);
     const dataUrl = await captureControls.capture(rect, matches);
-    const filename = globalThis.__VIBINK_CAPTURE_CONTROLS__.downloadFilename({ hostname:location.hostname, pathname:safeRoute(), capturedAt:Date.now() });
+    const capturedAt = Date.now();
+    const filename = globalThis.__VIBINK_CAPTURE_CONTROLS__.downloadFilename({ hostname:location.hostname, pathname:safeRoute(), capturedAt });
     // Send once; later state updates must not renew capture retention indefinitely.
     sequence = ++state.sequence;
     const shared = await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
     areaCaptureShared = shared.ok === true && shared.ignoredAsStale !== true;
     if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
     const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), character => character.charCodeAt(0));
-    return { blob:new Blob([bytes], { type:"image/png" }), filename };
+    const image = { blob:new Blob([bytes], { type:"image/png" }), filename };
+    if (action === "snapshot") {
+      discardSnapshot();
+      const expires = capturedAt + 120000;
+      heldSnapshot = { image, expires, area:state.areaSelection, shared:areaCaptureShared };
+      snapshotExpiry = setTimeout(discardSnapshot, Math.max(0, expires - Date.now()));
+    }
+    return image;
   }
 
   areaActions.addEventListener("click", async event => {
@@ -864,7 +890,7 @@
     areaActions.querySelectorAll("button").forEach(control => { control.disabled = true; });
     let imagePromise;
     try {
-      imagePromise = captureAreaPng();
+      imagePromise = captureAreaPng(action);
       if (action === "copy") {
         // Start the clipboard operation within the trusted click, before capture awaits.
         imagePromise.catch(() => {});
@@ -1057,6 +1083,7 @@
   let penBarrelContextMenuPoint = null;
   let selectionDashOffset = 0;
   const reducedMotionQuery = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") || null;
+  reducedMotionQuery?.addEventListener?.("change", () => repaintOutlines(true));
   let proposalDrag = null;
   let lastAppliedCompletionId = "";
   let lastNavigationFingerprint = navigationFingerprint();
@@ -1881,7 +1908,32 @@
     context.restore();
   }
 
-  function strokeSelectionOutline(left, top, width, height) {
+  function strokeSelectionOutline(left, top, width, height, context = outlineContext) {
+    if (context === outlineContext) {
+      if (outlineLayer.width !== canvas.width || outlineLayer.height !== canvas.height) {
+        outlineLayer.width = canvas.width;
+        outlineLayer.height = canvas.height;
+        const ratio = Math.min(2, devicePixelRatio || 1);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
+      outlines.push([left, top, width, height]);
+    }
+    paintOutline(context, left, top, width, height);
+  }
+
+  function repaintOutlines(animate) {
+    for (const [x, y, w, h] of outlines) {
+      outlineContext.clearRect(x-3, y-3, w+6, 6);
+      outlineContext.clearRect(x-3, y+h-3, w+6, 6);
+      outlineContext.clearRect(x-3, y-3, 6, h+6);
+      outlineContext.clearRect(x+w-3, y-3, 6, h+6);
+    }
+    if (animate) {
+      for (const rect of outlines) paintOutline(outlineContext, ...rect);
+    } else outlines.length = 0;
+  }
+
+  function paintOutline(context, left, top, width, height) {
     context.save();
     context.strokeStyle = SELECTION_COLOR;
     context.lineWidth = 2;
@@ -2096,7 +2148,10 @@
   }
 
   function render() {
+    if (heldSnapshot && heldSnapshot.area !== state.areaSelection) discardSnapshot();
     const startedAt = performance.now();
+    repaintOutlines(false);
+    if (!state.enabled && outlineLayer.width > 1) outlineLayer.width = outlineLayer.height = 1;
     context.clearRect(0, 0, window.innerWidth, window.innerHeight);
     const movingItems = state.draft?.type === "annotation-move" ? state.draft.originals : null;
     const movingIds = new Set(movingItems?.map(item => item.id));
@@ -3607,6 +3662,7 @@
     state.completionAck = null;
     state.proposalResponse = null;
     state.cssDraftProposal = null;
+    discardSnapshot();
     state.captureDataUrl = null;
     state.feedbackRevision = -1;
     textAnchor = null;
@@ -4135,16 +4191,16 @@
     schedulePublish();
   }
 
-  window.addEventListener("resize", () => {
-    resizeCanvas();
+  function handleViewportResize() {
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(innerWidth * ratio) || canvas.height !== Math.round(innerHeight * ratio)
+        || canvas.style.width !== innerWidth + "px") resizeCanvas();
     requestViewportInvalidation();
-  }, { passive: true });
+  }
+  window.addEventListener("resize", handleViewportResize, { passive: true });
   window.addEventListener("scroll", handleCapturedScroll, { capture: true, passive: true });
   document.addEventListener("scroll", handleCapturedScroll, { capture: true, passive: true });
-  visualViewport?.addEventListener("resize", () => {
-    resizeCanvas();
-    requestViewportInvalidation();
-  }, { passive: true });
+  visualViewport?.addEventListener("resize", handleViewportResize, { passive: true });
   visualViewport?.addEventListener("scroll", () => {
     if (drawingPointerId !== null) {
       pendingViewportInvalidation = true;
@@ -4257,15 +4313,18 @@
   });
 
   updateToolUi();
-  viewportControls = globalThis.__VIBINK_VIEWPORT__?.create({toolbar,state,send,showToast,invalidate:()=>{
-    advanceContext();resizeCanvas();
+  viewportControls = globalThis.__VIBINK_VIEWPORT__?.create({toolbar,state,send,showToast,invalidate:(revision = state.contextRevision)=>{
+    if (revision === state.contextRevision) {
+      lastViewportFingerprint = viewportFingerprint();
+      advanceContext();
+      schedulePublish();
+    }
     const rect=toolbar.getBoundingClientRect();
     if(rect.right>innerWidth || rect.bottom>innerHeight || rect.left<0 || rect.top<0) {
       toolbar.style.left=Math.max(4,Math.min(innerWidth-toolbar.offsetWidth-4,rect.left))+"px";
       toolbar.style.top=Math.max(4,Math.min(innerHeight-toolbar.offsetHeight-4,rect.top))+"px";
       toolbar.style.right="auto";
     }
-    void publishState(true);
   }});
   resizeCanvas();
   setInterval(() => {
@@ -4282,14 +4341,15 @@
     if (drawingPointerId !== null) return;
     if (!reducedMotionQuery?.matches) selectionDashOffset = (selectionDashOffset - 1) % 20;
     const previous = state.selectedTarget?.rect;
-    refreshSelectedTarget();
+    if (previous || state.pendingSelectionInvalidation) refreshSelectedTarget();
     if (state.pendingSelectionInvalidation
       || (previous && JSON.stringify(previous) !== JSON.stringify(state.selectedTarget?.rect) && !state.cssDraft && !copyPreview?.isOpen())) {
       const selectionLost = !state.selectedTarget;
       advanceContext({ preserveSelection: true });
       if (selectionLost) showToast("The selected component changed. Please select it again.");
       schedulePublish();
+    } else if (!reducedMotionQuery?.matches && !document.hidden) {
+      repaintOutlines(true);
     }
-    render();
   }, 120);
 })();

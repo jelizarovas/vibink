@@ -1,5 +1,4 @@
-// Dependency-free GIF89a encoder. Fixed 3/3/2 palette; dictionary resets keep
-// LZW codes at nine bits. Bounded frames trade compression for predictable work.
+// GIF89a with a fixed 3/3/2 palette and a bounded 10-bit LZW dictionary.
 export function encodeGif(width, height, frames) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1
     || width > 384 || height > 216 || !frames.length || frames.length > 80) throw new Error("GIF limits exceeded.");
@@ -14,14 +13,39 @@ export function encodeGif(width, height, frames) {
     if (frame.pixels.length !== width * height) throw new Error("GIF frame size mismatch.");
     byte(0x21, 0xf9, 4, 4); word(Math.max(2, Math.min(1000, Math.round(frame.delay / 10)))); byte(0, 0);
     byte(0x2c); word(0); word(0); word(width); word(height); byte(0, 8);
-    const packed = []; let bits = 0; let count = 0;
-    const code = (value) => { bits |= value << count; count += 9; while (count >= 8) { packed.push(bits & 255); bits >>>= 8; count -= 8; } };
-    for (let offset = 0; offset < frame.pixels.length; offset += 250) {
-      code(256);
-      for (const pixel of frame.pixels.subarray(offset, offset + 250)) code(pixel);
+    // Stream GIF sub-blocks directly into the output. The decoder creates
+    // each dictionary entry one code later than the encoder.
+    const dictionary = new Map();
+    let bits = 0, count = 0, size = 9, next = 258, block = 0, length = 0;
+    function emit(value) {
+      if (!length) { block = out.length; byte(0); }
+      byte(value);
+      out[block] = ++length;
+      if (length === 255) length = 0;
     }
-    code(257); if (count) packed.push(bits & 255);
-    for (let i = 0; i < packed.length; i += 255) { const part = packed.slice(i, i + 255); byte(part.length, ...part); }
+    function code(value) {
+      bits |= value << count;
+      count += size;
+      while (count >= 8) { emit(bits & 255); bits >>>= 8; count -= 8; }
+      if (next === (1 << size) && size < 10) size++;
+    }
+    code(256);
+    let prefix = frame.pixels[0];
+    for (let i = 1; i < frame.pixels.length; i++) {
+      const value = frame.pixels[i];
+      const key = (prefix << 8) | value;
+      const combined = dictionary.get(key);
+      if (combined !== undefined) { prefix = combined; continue; }
+      code(prefix);
+      // Even uncompressible 384×216×80 input stays below the bridge's
+      // 8 MiB limit, including clear codes and GIF sub-block headers.
+      if (next < 1022) dictionary.set(key, next++);
+      else { code(256); dictionary.clear(); next = 258; size = 9; }
+      prefix = value;
+    }
+    code(prefix);
+    code(257);
+    if (count) emit(bits & 255);
     byte(0);
   }
   byte(0x3b);

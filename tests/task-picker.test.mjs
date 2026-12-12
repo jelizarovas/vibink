@@ -30,18 +30,19 @@ async function harness(fetchImpl) {
   };
   const context = vm.createContext({ chrome, fetch: fetchImpl, URL, Headers, Response, TextDecoder,
     Uint8Array, AbortController, setTimeout, clearTimeout, console });
+  context.isPrivateHostname = (await import("../extension/shared-network.js")).isPrivateHostname;
   for (const file of ["compat.js", "lifecycle.js"]) {
     vm.runInContext(await readFile(new URL(`../extension/${file}`, import.meta.url), "utf8"), context);
   }
-  vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace("export function", "function"), context);
-  vm.runInContext((await readFile(new URL("../extension/viewport-controller.js", import.meta.url), "utf8")).replace(/^export /gm,""), context);
+  vm.runInContext((await readFile(new URL("../extension/recording-controller.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm,"").replace("export function", "function"), context);
+  vm.runInContext((await readFile(new URL("../extension/viewport-controller.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm,"").replace(/^export /gm,""), context);
   const source = (await readFile(new URL("../extension/background.js", import.meta.url), "utf8"))
     .replace(/^import .*;\r?\n/gm, "")
     .replace("void syncActionMode();", "");
   vm.runInContext(`const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:59645';
     const TASK_DIRECTORY_URL = 'http://127.0.0.1:59644';\n${source}
-    globalThis.testApi = { configureBridge, pairBridge, findLocalTasks };`, context);
-  return { api: context.testApi, local, session };
+    globalThis.testApi = { configureBridge, pairBridge, findLocalTasks, restoreActivePageAfterNavigation };`, context);
+  return { api: context.testApi, local, session, chrome };
 }
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
@@ -97,4 +98,23 @@ test("discovery rejects remote endpoints, expired leases and oversized directory
   assert.equal(result.tasks[0].label, "Task aaaaaa");
   oversized = true;
   await assert.rejects(h.api.findLocalTasks(), /too large/);
+});
+
+test("failed reinjection releases the preview and preserves the paired session", async () => {
+  const { api, chrome, session } = await harness(async () => json({ok:true}));
+  const calls = [];
+  const origin = "https://example.test";
+  session["vibink.session"] = { token:"fixture", sessionId:"test", expiresAt:Date.now()+60000 };
+  session["vibink.activePage"] = { tabId:42, pageInstanceId:"page", activationEpoch:3, origin, navigationPending:true };
+  session["vibink.viewport"] = { tabId:42, origin, mode:"mobile" };
+  chrome.tabs.get = async () => ({id:42, url:origin + "/", status:"complete"});
+  chrome.tabs.sendMessage = async () => { throw Error("missing content script"); };
+  chrome.scripting = { async executeScript() { throw Error("Cannot access page"); } };
+  chrome.debugger.sendCommand = async (_, command) => calls.push(command);
+  chrome.debugger.detach = async target => calls.push(target.tabId);
+  await api.restoreActivePageAfterNavigation(42);
+  assert.deepEqual(calls, ["Emulation.clearDeviceMetricsOverride", 42]);
+  assert.equal(session["vibink.viewport"], undefined);
+  assert.equal(session["vibink.activePage"], undefined);
+  assert.equal(session["vibink.session"].sessionId, "test");
 });

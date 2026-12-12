@@ -25,7 +25,7 @@ Vibink is designed to communicate visual intent without building a record of bro
 | CSS draft proposal | Owner explicitly sends a local preview | Bounded property deltas in current session | Paired task only; no source mutation |
 | Live CSS draft | Owner adjusts the CSS panel | Same bounded deltas, previewing until Send | Paired task only; no source mutation |
 | Legacy handwriting metadata | Older compatible extension only; Write is retired from the current extension | Target, mode, status, and stroke count only | Local bridge; transcription text excluded |
-| Screenshot | Toolbar-open Share view or area Snapshot/Copy | One-shot capture expires; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
+| Screenshot | Toolbar-open Share view or area Snapshot/Copy/Download | The toolbar keeps one Snapshot in memory for up to two minutes for Copy and Download. The bridge capture expires separately; recorded issue evidence persists locally | Codex only on explicit retrieval; no automatic publication |
 | Capture handoff | Explicit `vibink_export_capture` for authorized delegation | Private temporary file, four maximum, 3 MiB each; expires in 30 minutes or on bridge shutdown | Local path returned only to requesting agent; shared with another chat only within the owner's authorization |
 | Diagnostics | Separate diagnostics opt-in | Bounded current session | Codex only when explicitly retrieved |
 | Pairing/session credentials | During an active local session | Session-scoped memory only | Extension and local bridge |
