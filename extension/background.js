@@ -1,3 +1,4 @@
+import { isPrivateHostname } from "./shared-network.js";
 import "./compat.js";
 import "./lifecycle.js";
 import { DEFAULT_BRIDGE_URL, TASK_DIRECTORY_URL } from "./config.js";
@@ -29,31 +30,6 @@ let disconnecting = false;
 let tabActivationRevision = 0;
 const viewport = createViewportController();
 const recording = createRecordingController({ assertActivePage, getBridgeSession, viewport });
-
-function parseIpv4(hostname) {
-  const value = String(hostname || "");
-  if (!/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(value)) return null;
-  const octets = value.split(".").map(Number);
-  return octets.every((octet) => octet >= 0 && octet <= 255) ? octets : null;
-}
-
-function isPrivateHostname(hostname) {
-  const value = String(hostname || "").replace(/^\[|\]$/g, "").toLowerCase();
-  if (value === "localhost" || value === "::1") return true;
-  const octets = parseIpv4(value);
-  if (octets) {
-    return octets[0] === 10
-      || octets[0] === 127
-      || (octets[0] === 169 && octets[1] === 254)
-      || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
-      || (octets[0] === 192 && octets[1] === 168);
-  }
-  if (!value.includes(":")) return false;
-  const firstHextet = Number.parseInt(value.split(":", 1)[0], 16);
-  return Number.isInteger(firstHextet)
-    && ((firstHextet >= 0xfc00 && firstHextet <= 0xfdff)
-      || (firstHextet >= 0xfe80 && firstHextet <= 0xfebf));
-}
 
 function normalizeBridgeUrl(input) {
   let url;
@@ -626,21 +602,7 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
   }
   if (transition.previous && await getBridgeSession()) {
     await recording.stop();
-    try {
-      await bridgeFetch("/browser/state", {
-        method: "POST",
-        body: {
-          enabled: false,
-          pageInstanceId: transition.previous.pageInstanceId,
-          activationEpoch: transition.previous.activationEpoch,
-          sequence: Number.MAX_SAFE_INTEGER,
-          contextRevision: Number.MAX_SAFE_INTEGER,
-        },
-        timeoutMs: 1800,
-      });
-    } catch {
-      // A newer activation epoch supersedes late state even if this clear is interrupted.
-    }
+    await clearBridgeStateForOwner(transition.previous);
   }
   if (transition.previous && transition.previous.tabId !== tabId) {
     await viewport.stop(transition.previous.tabId);
@@ -707,7 +669,7 @@ async function disableActiveOverlay(clearPageState = false, { requireBridgeClear
   await recording.stop();
   const active = await takeActivePage();
   if (!active) return null;
-  await viewport.stop(active.tabId);
+  await viewport.stop(active.tabId).catch(() => console.warn("Vibink could not release the preview. Close Chrome’s debugging notice."));
   const bridgeClearError = await clearBridgeStateForOwner(active);
   try {
     await chrome.tabs.sendMessage(active.tabId, {
@@ -806,7 +768,9 @@ async function disconnectBridgeLocked(expectedOwner = null) {
 }
 
 async function clearActivePageIfMatches(expected) {
-  return Boolean(await takeActivePageIfMatches(expected));
+  if (!await takeActivePageIfMatches(expected)) return false;
+  await viewport.stop(expected.tabId);
+  return true;
 }
 
 async function clearActivePageForNavigation(tabId) {
@@ -819,21 +783,7 @@ async function clearActivePageForNavigation(tabId) {
   if (!active) return;
   await recording.stop();
   try {
-    if (await getBridgeSession()) {
-      await bridgeFetch("/browser/state", {
-        method: "POST",
-        body: {
-          enabled: false,
-          pageInstanceId: active.pageInstanceId,
-          activationEpoch: active.activationEpoch,
-          sequence: Number.MAX_SAFE_INTEGER,
-          contextRevision: Number.MAX_SAFE_INTEGER,
-        },
-        timeoutMs: 1800,
-      });
-    }
-  } catch {
-    // The bridge also expires browser state if navigation interrupts this best-effort clear.
+    await clearBridgeStateForOwner(active);
   } finally {
     await syncActionMode({ resetTabIds: [tabId] });
   }

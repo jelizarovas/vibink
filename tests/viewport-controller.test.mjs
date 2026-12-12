@@ -8,7 +8,7 @@ function fixture({attachError=false}={}) {
     tabs:{async sendMessage(tab,message){calls.push(['notify',tab,message]);}},
     debugger:{onDetach:{addListener(fn){detached=fn;}},async attach(target){calls.push(['attach',target]);if(attachError)throw Error('Already attached');},async detach(target){calls.push(['detach',target]);},async getTargets(){return [];},
       async sendCommand(target,method,params){calls.push([method,target,params]);if(method==='Page.getLayoutMetrics')return {cssVisualViewport:{pageX:0,pageY:240,clientWidth:390,clientHeight:844}};if(method==='Page.captureScreenshot')return {data:'png'};return {};}}};
-  return {controller:createViewportController(api),calls,stored,detach:()=>detached({tabId:1}),validate:async()=>({origin:'https://example.test'})};
+  return {api,controller:createViewportController(api),calls,stored,detach:()=>detached({tabId:1}),validate:async()=>({origin:'https://example.test'})};
 }
 test('fixed viewport presets reuse one debugger attachment and Full clears only the owned tab',async()=>{
   const f=fixture();await f.controller.set(1,'mobile',{width:1280,height:900},f.validate);
@@ -53,4 +53,12 @@ test('recording frames crop the logical viewport with stable pixel rounding and 
   const before=f.calls.length;
   await assert.rejects(f.controller.capture(1,{x:-1,y:0,width:1,height:1}),/Select an area/);
   assert.equal(f.calls.slice(before).some(call=>call[0]==='Page.captureScreenshot'),false);
+});
+
+test("storage failure after debugger attach restores the viewport and releases Chrome", async () => {
+  const f = fixture();
+  f.api.storage.session.set = async () => { throw Error("Storage unavailable"); };
+  await assert.rejects(f.controller.set(1, "mobile", {}, f.validate), /Storage unavailable/);
+  assert.equal((await f.controller.status(1)).mode, "full");
+  assert.equal(f.calls.filter(([action]) => action === "detach").length, 1);
 });

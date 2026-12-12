@@ -4,7 +4,7 @@ import { join } from "node:path";
 export async function verifySelectionOutline({ page, cdp, findNode, rect, label, artifacts, report, animate = true }) {
   const read = async () => {
     const {root}=await cdp.send("DOM.getDocument",{depth:-1,pierce:true});
-    const node=findNode(root,"class","vb-canvas");assert.ok(node);
+    const node=findNode(root,"class","vb-selection-outline");assert.ok(node);
     const {object}=await cdp.send("DOM.resolveNode",{nodeId:node.nodeId});
     const result=await cdp.send("Runtime.callFunctionOn",{objectId:object.objectId,returnByValue:true,arguments:[{value:rect}],functionDeclaration:function (rect) {
       const ratio=this.width/innerWidth,pixels=this.getContext("2d").getImageData(0,0,this.width,this.height).data;

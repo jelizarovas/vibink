@@ -1,24 +1,25 @@
-// Only fixed responsive presets and viewport screenshots; no page-supplied CDP commands.
-export const VIEWPORT_PRESETS = Object.freeze({ mobile: { width:390, height:844 }, laptop: { width:1366, height:768 } });
+import "./lifecycle.js";
+export const VIEWPORT_PRESETS = globalThis.__VIBINK_LIFECYCLE__.presets;
 const KEY = "vibink.viewport";
 
 export function createViewportController(api = chrome) {
-  let tail = Promise.resolve();
-  const serial = task => { const result=tail.then(task); tail=result.catch(()=>{}); return result; };
-  const read = async () => (await api.storage.session.get(KEY))[KEY] || null;
+  const serial = globalThis.__VIBINK_LIFECYCLE__.createSerialQueue();
+  let attachment = null;
+  const read = async () => attachment || (await api.storage.session.get(KEY))[KEY] || null;
   const notify = async (tabId, reason) => {
     try { await api.tabs.sendMessage(tabId,{type:"VIBINK_VIEWPORT_CHANGED",mode:"full",reason}); } catch { /* Navigating/closed tab. */ }
   };
   async function reset(tabId, reason = "") {
     const current=await read();
     if (!current || current.tabId!==tabId) return {ok:true,mode:"full"};
-    let cleared=false,detached=false;
-    try { await api.debugger.sendCommand({tabId},"Emulation.clearDeviceMetricsOverride"); cleared=true; } catch { /* Detach also removes our emulation. */ }
+    let detached=false;
+    try { await api.debugger.sendCommand({tabId},"Emulation.clearDeviceMetricsOverride"); } catch { /* Detach also removes our emulation. */ }
     try { await api.debugger.detach({tabId}); detached=true; } catch { /* Already detached by Chrome/DevTools. */ }
-    if (!cleared && !detached) {
+    if (!detached) {
       const targets=await api.debugger.getTargets();
       if (targets.some(target=>target.tabId===tabId && target.attached)) throw new Error("Could not restore Full view. Close the debugging session and retry.");
     }
+    attachment = null;
     await api.storage.session.remove(KEY);
     await notify(tabId,reason);
     return {ok:true,mode:"full"};
@@ -27,6 +28,7 @@ export function createViewportController(api = chrome) {
     void serial(async()=>{
       const current=await read();
       if (current?.tabId!==source.tabId) return;
+      attachment = null;
       await api.storage.session.remove(KEY);
       await notify(source.tabId,"Responsive preview ended. Full view restored; your chat stays connected.");
     });
@@ -52,7 +54,7 @@ export function createViewportController(api = chrome) {
         try { await api.debugger.attach({tabId},"1.3"); }
         catch { throw new Error("Chrome could not start responsive preview. Close DevTools or another debugger on this tab and try again."); }
         current={tabId,origin:owner.origin,mode:"full",natural:{width:Math.max(320,Math.min(16000,Number(natural?.width)||1280)),height:Math.max(320,Math.min(16000,Number(natural?.height)||900))}};
-        await api.storage.session.set({[KEY]:current});
+        attachment = current;
       }
       try {
         await validate();
@@ -61,6 +63,7 @@ export function createViewportController(api = chrome) {
         await api.debugger.sendCommand({tabId},"Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:0,mobile:false,scale:Math.min(1,current.natural.width/width,current.natural.height/height)});
         await validate();
         await api.storage.session.set({[KEY]:{...current,mode}});
+        attachment = { ...current, mode };
         return {ok:true,mode,width,height};
       } catch(error) { await reset(tabId);throw error; }
     }),
@@ -71,7 +74,7 @@ export function createViewportController(api = chrome) {
       if(!viewport || viewport.clientWidth<1 || viewport.clientHeight<1) throw new Error("Responsive viewport is not ready. Try the capture again.");
       const clip={x:viewport.pageX,y:viewport.pageY,width:viewport.clientWidth,height:viewport.clientHeight,scale:1};
       if(rect) {
-        if(![rect.x,rect.y,rect.width,rect.height].every(Number.isFinite) || rect.x<0 || rect.y<0 || rect.width<=0 || rect.height<=0 || rect.x+rect.width>1.001 || rect.y+rect.height>1.001)throw new Error("Select an area first.");
+        if (!globalThis.__VIBINK_LIFECYCLE__.validArea(rect)) throw new Error("Select an area first.");
         clip.x=Math.round(clip.x+rect.x*viewport.clientWidth);clip.y=Math.round(clip.y+rect.y*viewport.clientHeight);
         clip.width=Math.max(1,Math.round(clip.width*rect.width));clip.height=Math.max(1,Math.round(clip.height*rect.height));
         clip.scale=Math.min(1,384/clip.width,216/clip.height);

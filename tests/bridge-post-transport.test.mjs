@@ -37,6 +37,7 @@ test("walkthrough fresh views require browser consent, authenticated acknowledge
   const view = tool("vibink_get_view");
   const command = await pendingCommand();
   assert.equal(command.kind, "view");
+  assert.equal(command.options.includeRecording, false);
   const envelope = { commandId: command.id, pageInstanceId: page.pageInstanceId, activationEpoch: 1, contextRevision: 1, sequence: 2 };
   assert.equal((await post("/browser/walkthrough", { ...envelope, sequence: 1 })).status, 400);
   assert.equal((await post("/browser/walkthrough", { ...envelope, error: "Synthetic capture failure" })).status, 200);

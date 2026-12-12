@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { previewShell } from "./dev-preview/shell.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const files = new Set(["popup.html", "popup.css", "popup.js", "about.js", "build-info.js", "config.js", "connection-string.js", "vibink-mark.svg"]);
+const files = new Set(["popup.html", "popup.css", "popup.js", "about.js", "build-info.js", "config.js", "shared-network.js", "connection-string.js", "vibink-mark.svg"]);
 const types = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml", png: "image/png" };
 const mockJs = `let view=new URLSearchParams(location.search).get('preview_state')||'ready';let paired=['paired','active','offline'].includes(view),active=view==='active';
 const endpoint='http://127.0.0.1:59645';

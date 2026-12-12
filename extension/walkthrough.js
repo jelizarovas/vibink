@@ -145,14 +145,15 @@
           showToast("Issue saved locally. Ready for the next issue.");
         } else if (command.kind === "view") {
           if (recording) { await post({ error: "Stop the GIF recording before capturing this issue." }); return; }
-          if (gif && gif.area !== JSON.stringify(state.areaSelection?.rect)) {
+          const includeRecording = command.options?.includeRecording ?? !command.options;
+          if (includeRecording && gif && gif.area !== JSON.stringify(state.areaSelection?.rect)) {
             await post({ error: "The GIF belongs to the previous selected area. Restore that area or replace the GIF before saving this issue." }); return;
           }
           const rect = command.options?.rect || (command.options?.region === "area" || command.options?.region === "auto" ? state.areaSelection?.rect : null);
           if (command.options?.region === "area" && !rect) { await post({ error: "Select a capture area first." }); return; }
           const captureDataUrl = await captureView(rect || null, matches);
           if (!matches()) { await post({ error: "Page or selection changed during capture. Marks were kept." }); return; }
-          const result = await post({ captureDataUrl, recordingDataUrl: gif?.dataUrl || null });
+          const result = await post({ captureDataUrl, recordingDataUrl: includeRecording ? gif?.dataUrl || null : null });
           if (result.ok) lastCommand = command.id;
           else showToast(result.error || "Issue capture was not accepted; marks were kept.");
         }

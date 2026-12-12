@@ -9,6 +9,7 @@
  * time-limited delegation exports save bounded evidence outside repositories.
  */
 
+import { isPrivateHostname as isPrivateAddress } from "../extension/shared-network.js";
 import http from "node:http";
 import crypto from "node:crypto";
 import { sanitizeCopySelection, createCopyOptions, sanitizeCopyChoice } from "./copy-options.mjs";
@@ -112,7 +113,7 @@ const SUPPORTED_MCP_PROTOCOL_VERSIONS = new Set([
   "2024-11-05",
   "2024-10-07",
 ]);
-const SERVER_VERSION = "2.4.3";
+const SERVER_VERSION = "2.4.4";
 const ALLOWED_TOOLS = new Set([
   "interact",
   "hand",
@@ -360,21 +361,8 @@ export function isPrivateHostname(value) {
   const hostname = normalizeHostname(value);
   if (hostname === "localhost" || hostname === "::1" || hostname === "0.0.0.0") return true;
   if (hostname.startsWith("::ffff:")) return isPrivateHostname(hostname.slice("::ffff:".length));
-  const family = net.isIP(hostname);
-  if (family === 4) {
-    const octets = hostname.split(".").map(Number);
-    return octets[0] === 10
-      || octets[0] === 127
-      || (octets[0] === 169 && octets[1] === 254)
-      || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
-      || (octets[0] === 192 && octets[1] === 168);
-  }
-  if (family === 6) {
-    return hostname.startsWith("fc")
-      || hostname.startsWith("fd")
-      || /^fe[89ab]/.test(hostname);
-  }
-  return false;
+  // Unlike URL.hostname, incoming peer addresses have not been parsed by URL.
+  return net.isIP(hostname) !== 0 && isPrivateAddress(hostname);
 }
 
 function formatHostForUrl(value) {
@@ -2096,7 +2084,7 @@ async function handleHttp(request, response) {
       else {
         const capture = parseCapture(body.captureDataUrl);
         if (!capture) throw new Error("A fresh screenshot is required.");
-        const recording = parseRecording(body.recordingDataUrl);
+        const recording = command.options?.includeRecording ? parseRecording(body.recordingDataUrl) : null;
         if (recording) {
           if (!browserState.areaSelection?.rect) throw new Error("GIF evidence requires its original selected area.");
           recording.rect = structuredClone(browserState.areaSelection.rect);
@@ -2673,7 +2661,7 @@ async function callTool(name, args = {}, signal) {
       if (args.region === "area" && !browserState.areaSelection?.rect) throw new Error("Select a capture area first.");
       const region = args.region || "auto";
       const rect = args.rect || (region !== "viewport" ? browserState.areaSelection?.rect : null) || null;
-      const captured = await walkthroughCommands.request("view", walkthroughContext(browserState), null, { region, rect });
+      const captured = await walkthroughCommands.request("view", walkthroughContext(browserState), null, { region, rect, includeRecording: false });
       return { content: [textContent({ ...captured.snapshot, captureId:captured.capture.id, captureRect:captured.capture.rect,
         walkthrough: browserState.walkthrough }), { type: "image", data: captured.capture.data, mimeType: captured.capture.mimeType }] };
     }
@@ -2699,7 +2687,7 @@ async function callTool(name, args = {}, signal) {
         return { content: [textContent({ ok: true, issue: existing, alreadySaved: true, marksCleared: false, note: "Previously saved; retry does not clear newer marks." })] };
       }
       if (browserState.sequence !== args.expected_sequence || browserState.drawing || browserState.walkthrough.recording) throw new Error("Finish recording/marking and read the current selection before recording this issue.");
-      const captured = await walkthroughCommands.request("view", context);
+      const captured = await walkthroughCommands.request("view", context, null, { includeRecording: true });
       const issue = await evidenceStore.save({ issueId: args.issue_id, walkthroughId: context.walkthroughId, ...notes, ...captured,
         stillCurrent: () => sameWalkthroughContext(browserState, context) });
       let marksCleared = false, clearNote = null;

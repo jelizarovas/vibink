@@ -1,3 +1,4 @@
+import { createSerialQueue } from "./serial-queue.mjs";
 import { mkdir, lstat, readdir, readFile, writeFile, rename, rm, open, unlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -49,8 +50,7 @@ export function parseRecording(dataUrl) {
 // This store is deliberately separate from the repository brain and releases.
 // Callers pass only sanitized issue fields, a captured snapshot and validated media.
 export function createEvidenceStore({ root = DEFAULT_EVIDENCE_ROOT } = {}) {
-  let queue = Promise.resolve();
-  const serial = (task) => { const result = queue.then(task); queue = result.catch(() => {}); return result; };
+  const serial = createSerialQueue();
   async function directory(folder) {
     let ancestor = path.resolve(folder);
     while (true) {
