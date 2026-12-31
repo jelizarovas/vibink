@@ -44,6 +44,7 @@
   const MAX_ASSISTANT_OVERLAY_BYTES = 1024 * 1024;
   const MAX_AREA_TARGETS = 12;
   const SELECT_DRAG_THRESHOLD_PX = 8;
+  const INK_CLICK_SLOP_PX = 3;
   const ASSISTANT_COLORS = ["#2dd4bf", "#38bdf8", "#a78bfa", "#fbbf24", "#fb7185", "#84cc16"];
   const DRAWING_TOOLS = new Set(["pen", "highlighter", "arrow", "rectangle", "ellipse", "text", "ruler", "eraser"]);
   const STYLUS_TOOLS = new Set(["select", ...DRAWING_TOOLS]);
@@ -491,6 +492,18 @@
     return next.length > 4096 ? next.filter((_, i) => i % 2 === 0 || i === next.length - 1) : next;
   }
 
+  function straightStroke(draft, point) {
+    // Measure in CSS pixels so a wide viewport doesn't bias the direction.
+    const start = draft.points[0];
+    const dx = Math.abs(point.x - start.x) * innerWidth;
+    const dy = Math.abs(point.y - start.y) * innerHeight;
+    let end = point;
+    if (dy <= dx / 4) end = { x: point.x, y: start.y };
+    else if (dx <= dy / 4) end = { x: start.x, y: point.y };
+    draft.straight = true;
+    draft.points = [start, end];
+  }
+
   function smoothStrokePoints(points) {
     if (!Array.isArray(points) || points.length < 3) return points;
     return points.map((point, index) => {
@@ -695,6 +708,7 @@
   shadow.append(canvas);
   let context = canvas.getContext("2d");
   const liveInk = document.createElement("canvas");
+  liveInk.className = "vb-live-ink";
   liveInk.style.cssText = "position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none";
   shadow.append(liveInk);
   const liveContext = liveInk.getContext("2d");
@@ -1110,6 +1124,7 @@
   let lastPublishedDrawing = false;
   let textAnchor = null;
   let drawingPointerId = null;
+  let lineStartId = null;
   let shiftSelectionActive = false;
   let lastPointerType = "mouse";
   let stylusTool = "pen";
@@ -1388,8 +1403,20 @@
     schedulePublish();
   }
 
+  function shiftOnly(event) {
+    return event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+  }
+
+  function isInkTool(tool) {
+    return tool === "pen" || tool === "highlighter";
+  }
+
   function resolvePointerTool(event) {
-    if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) return "select";
+    const tool = pointerToolWithoutShift(event);
+    return shiftOnly(event) && !isInkTool(tool) ? "select" : tool;
+  }
+
+  function pointerToolWithoutShift(event) {
     if (temporaryEraserTool) return "eraser";
     if (temporarySelectTool) return "select";
     if (isCompatibilityMouse(event)) return null;
@@ -2320,6 +2347,7 @@
   }
 
   function addHistory() {
+    lineStartId = null;
     // Commits and transforms replace arrays and objects. Share immutable snapshots.
     state.history.push(state.annotations);
     if (state.history.length > 30) state.history.shift();
@@ -2327,17 +2355,41 @@
   }
 
   function commit(annotation) {
-    const next = annotation?.points && (annotation.type === "pen" || annotation.type === "highlighter")
+    let replaceDot = false;
+    let continueLine = false;
+    if (isInkTool(annotation.type)) {
+      const { points, straight } = annotation;
+      const tap = points.every(point => pixelDistance(points[0], point) <= INK_CLICK_SLOP_PX);
+      if (straight) delete annotation.straight;
+      if (straight && tap) {
+        const prior = state.annotations[state.annotations.length - 1];
+        if (!lineStartId || prior?.id !== lineStartId || prior.type !== annotation.type || !anchors.visible(prior)) {
+          render();
+          return;
+        }
+        // A click followed by Shift-click is one line, including for Undo.
+        // Subsequent Shift-clicks add individually undoable segments.
+        replaceDot = prior.points.length === 1;
+        annotation.points = [prior.points[prior.points.length - 1], points[0]];
+      } else if (tap) {
+        annotation.points = [points[0]];
+      }
+      continueLine = tap;
+    }
+    const next = annotation?.points && isInkTool(annotation.type)
       ? { ...annotation, points: smoothStrokePoints(annotation.points) }
       : annotation;
-    addHistory();
+    if (replaceDot) state.annotations = state.annotations.slice(0, -1);
+    else addHistory();
     state.annotations = [...state.annotations, anchors.attach(next)].slice(-MAX_ANNOTATIONS);
+    lineStartId = continueLine ? next.id : null;
     state.sequence += 1;
     render();
     schedulePublish();
   }
 
   function undo() {
+    lineStartId = null;
     clearSelectionHover();
     if (!state.history.length) return;
     state.redo.push(state.annotations);
@@ -2349,6 +2401,7 @@
   }
 
   function redo() {
+    lineStartId = null;
     clearSelectionHover();
     if (!state.redo.length) return;
     state.history.push(state.annotations);
@@ -2903,6 +2956,7 @@
 
   function selectOverlayTool(tool) {
     if (!TOOL_META[tool]) return;
+    lineStartId = null;
     if (tool !== "hand") stylusTool = tool;
     selectedAnnotationIds.clear();
     cancelActivePointerGesture(tool);
@@ -2927,14 +2981,15 @@
     }
     if (isCompatibilityMouse(event)) return;
     if (!state.enabled) return;
-    const shiftSelect = event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
-    // Shift is an annotation-only override. A miss must never draw or erase.
-    const shiftedAnnotation = shiftSelect ? [...state.annotations].reverse().find(item => annotationHitByEraser(item, normalizedPoint(event), 12)) : null;
-    if (shiftSelect && !shiftedAnnotation) return;
+    const shifted = shiftOnly(event);
+    // Starting on an existing mark keeps Shift selection and dragging intact.
+    const shiftedAnnotation = shifted ? [...state.annotations].reverse().find(item => annotationHitByEraser(item, normalizedPoint(event), 12)) : null;
+    const shiftSelect = Boolean(shiftedAnnotation);
+    if (shifted && !shiftSelect && !isInkTool(resolvePointerTool(event))) return;
     if (event.pointerType === "pen") registerStylusFromEvent(event);
     const temporaryEraser = !shiftSelect && detectTemporaryModes && enterTemporaryPenEraser(event);
     if (!shiftSelect && detectTemporaryModes && !temporaryEraser) enterTemporaryPenSelect(event);
-    const pointerTool = resolvePointerTool(event);
+    const pointerTool = shiftSelect ? "select" : resolvePointerTool(event);
     if (!pointerTool || pointerTool === "hand") return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if ((temporarySelectTool || temporaryEraserTool) && !penTipIsDown(event)) {
@@ -2943,6 +2998,7 @@
       return;
     }
     if (drawingPointerId !== null && drawingPointerId !== event.pointerId) return;
+    if (shiftSelect) lineStartId = null;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.pointerType === "pen") stylusDrawing = true;
@@ -2985,6 +3041,7 @@
     }
     if (pointerTool === "pen" || pointerTool === "highlighter") {
       state.draft = { id: id(pointerTool), type: pointerTool, color: colorForTool(pointerTool), width: toolWidths[pointerTool], points: [point] };
+      if (shifted) state.draft.straight = true;
       return;
     }
     state.draft = { id: id(pointerTool), type: pointerTool, color: colorForTool(pointerTool), start: point, end: point };
@@ -3133,6 +3190,8 @@
         event.clientX - state.draft.startClientX,
         event.clientY - state.draft.startClientY,
       ) >= SELECT_DRAG_THRESHOLD_PX;
+    } else if (isInkTool(state.draft.type) && (state.draft.straight || shiftOnly(event))) {
+      straightStroke(state.draft, point);
     } else if (state.draft.type === "pen" || state.draft.type === "highlighter") {
       const coalesced = event.getCoalescedEvents?.() || [event];
       const points = coalesced.length ? coalesced.map(normalizedPoint) : [point];
@@ -3215,7 +3274,8 @@
       flushPendingViewportInvalidation();
       return;
     }
-    if (draft?.points) draft.points = appendStrokePoints(draft.points, [normalizedPoint(event)]);
+    if (draft?.straight) straightStroke(draft, normalizedPoint(event));
+    else if (draft?.points) draft.points = appendStrokePoints(draft.points, [normalizedPoint(event)]);
     if (draft?.type === "arrow") draft.end = normalizedPoint(event);
     if (draft && draft.type !== "selection") commit(draft);
     else render();
@@ -3533,6 +3593,7 @@
       const dot=button.querySelector(".vb-tool-color");dot.style.backgroundColor=color;dot.dataset.color=color;
       const meta=TOOL_META[tool];
       button.title=`${meta.label}${meta.shortcut ? ` (${meta.shortcut})` : ""} · color ${color}${Object.hasOwn(WIDTH_DEFAULTS,tool) ? " · click again for color and thickness" : ""}`;
+      if (isInkTool(tool)) button.title += " · Shift-drag or click then Shift-click for a straight line";
       button.setAttribute("aria-label",`${meta.label} · color ${color}`);
     }
   }
@@ -4424,6 +4485,11 @@
     }
     if (event.key === "Shift") {
       shiftSelectionActive = !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event);
+      if (shiftSelectionActive && isInkTool(state.draft?.type) && !state.draft.straight) {
+        const { points } = state.draft;
+        straightStroke(state.draft, points[points.length - 1]);
+        queueStrokeRender();
+      }
       syncCanvasHitTesting();
     }
     if (event.key === "Escape" && !shapePanel.hidden) {

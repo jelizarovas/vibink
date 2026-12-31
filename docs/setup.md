@@ -100,6 +100,8 @@ Vibink keeps sanitized route, viewport, component/area selection, an `editFocus`
 
 ### Input and draft controls
 
+- In Pen or Highlight, Shift-drag from an unmarked spot for a straight line. You can also press Shift during a stroke to straighten it until release. For an exact angle, click the start and Shift-click the end. Further Shift-clicks add connected segments. Undo removes one segment at a time. Shift-drag on an existing mark moves it.
+
 - Press **Z** and drag from a sidebar item to a file, for example. The tail stays on the sidebar item while the tip follows the file. Select the arrow and drag either handle to change just that endpoint. A tip can travel offscreen and return. If a page removes either target from the DOM, Vibink hides the arrow until the same element returns.
 
 - When drawing, a dot under the pen shows the current color and thickness. Vibink blocks page hover while the pen is in range, including between strokes. Lift the pen out of hover range before tapping or scrolling with a finger. Otherwise the first touch can land on the drawing canvas. After a pen is detected, the stylus keeps its own tool so Interact can stay on mouse; click Select again (or hold it) and use **Separate pen tool** to turn that split off. Compatibility mouse events that follow a pen are ignored for 900ms.

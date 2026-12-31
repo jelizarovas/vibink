@@ -46,6 +46,8 @@ Your marks follow the page or nested scrolling component. With **Z** (Arrow), dr
 | Home | **A** Pen | **S** Highlight | **D** Eraser | **F** Ruler | **G** Text |
 | Lower | **Z** Arrow | **X** Shape | **C** Interact | **V** Select | |
 
+With **A** (Pen) or **S** (Highlight), **Shift-drag** from an unmarked spot for a straight line. Slight drift snaps to horizontal or vertical. For precise endpoints, click once, then **Shift-click** where the line should end. Keep Shift-clicking to add segments. Starting a Shift-drag on existing ink still moves it.
+
 Tap the active drawing shortcut again for colors. Use arrows to cycle the palette and + or − to change pen, highlighter or arrow width. Hold D for half a second to clear your marks. Release early to cancel. Ctrl+Z restores an eraser stroke or a full clear. Shift+X draws an ellipse. Q and E still work for pen and eraser.
 
 ## Local architecture
