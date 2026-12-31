@@ -131,10 +131,26 @@ test("an invalidated extension runtime resolves a failed send instead of rejecti
   const { send } = vm.runInNewContext(`
     ${between("function send(message)", "function clamp")}
     ({ send });
-  `, { chrome: { runtime: { sendMessage() { throw new Error("invalidated"); } } } });
+  `, { state: {localOnly:false}, chrome: { runtime: { sendMessage() { throw new Error("invalidated"); } } } });
   const result = await send({});
   assert.equal(result.ok, false);
   assert.match(result.error, /Reload this page/);
+});
+
+test("local mode only passes extension media operations and never sends bridge requests", async () => {
+  const sent = [];
+  const send = vm.runInNewContext(between("function send(message)", "function clamp") + "\nsend", {
+    state: {localOnly:true},
+    chrome: {runtime:{sendMessage(message, reply) { sent.push(message); reply({ok:true}); }}},
+  });
+  for (const type of ["VIBINK_BRIDGE_REQUEST", "VIBINK_STATE_CHANGED", "VIBINK_PAIR", "VIBINK_DISCONNECT"]) {
+    assert.equal((await send({type})).ok, false);
+  }
+  assert.equal(sent.length, 0);
+  for (const type of ["VIBINK_VIDEO", "VIBINK_RECORDING", "VIBINK_CAPTURE"]) {
+    assert.equal((await send({type})).ok, true);
+    assert.equal(sent.at(-1).localOnly, true);
+  }
 });
 
 test("closed-shadow retargeting keeps canvas input distinct from toolbar controls", () => {

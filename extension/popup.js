@@ -52,6 +52,7 @@ const elements = {
   stateTitle: document.querySelector("#state-title"),
   statusLabel: document.querySelector("#status-label"),
   toggle: document.querySelector("#toggle"),
+  local: document.querySelector("#open-local"),
 };
 let revision = 0;
 let busy = false;
@@ -132,7 +133,7 @@ function syncConnectButton() {
 function setBusy(value) {
   busy = value;
   elements.connectionCard.setAttribute("aria-busy", String(value));
-  for (const element of [elements.input, elements.paste, elements.pair, elements.disconnect, elements.toggle]) element.disabled = value;
+  for (const element of [elements.input, elements.paste, elements.pair, elements.disconnect, elements.toggle, elements.local]) element.disabled = value;
   syncConnectButton();
 }
 
@@ -160,6 +161,7 @@ function renderStatus(result) {
   elements.connectedAddress.hidden = state !== "paired" && !savedConnectionAvailable;
   elements.form.hidden = state === "paired";
   elements.connectedActions.hidden = state !== "paired";
+  elements.local.hidden = state === "paired";
   elements.toggle.textContent = result.active ? "Hide toolbar" : "Open toolbar";
   if (state === "offline" && result.hasStoredSession) {
     setPromptLabel("Connection saved. Waiting for bridge…", "Vibink's local bridge is unreachable or temporarily not responding. The browser still has its session.", "Help restore the same bridge; do not ask for a new PIN unless the session expired, was revoked, or the bridge restarted. PIN expiry applies only to initial pairing. Preserve other running chat connections. The owner can leave the connection field empty and press Connect to retry the saved session.");
@@ -272,6 +274,17 @@ elements.copyAgentPrompt.addEventListener("click", async () => {
   }
 });
 elements.toggleAgentPrompt.addEventListener("click", () => showAgentPrompt(elements.promptPanel.inert));
+
+elements.local.addEventListener("click", async event => {
+  if (!event.isTrusted || busy) return;
+  ++revision;
+  setBusy(true);
+  try {
+    const result = await send({ type: "VIBINK_OPEN_LOCAL" });
+    if (result.ok) window.close();
+    else setMessage(result.error || "Open a regular webpage to use the local toolbar.", true);
+  } finally { setBusy(false); }
+});
 
 elements.toggle.addEventListener("click", async () => {
   if (busy) return;

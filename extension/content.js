@@ -128,6 +128,7 @@
     sequence: 1,
     contextRevision: 0,
     bridgeConnected: false,
+    localOnly: false,
     assistantMessage: "",
     feedbackRevision: -1,
     captureDataUrl: null,
@@ -178,6 +179,12 @@
   }
 
   function send(message) {
+    if (state.localOnly) {
+      if (!["VIBINK_VIDEO", "VIBINK_RECORDING", "VIBINK_CAPTURE"].includes(message.type)) {
+        return Promise.resolve({ ok: false, error: "Local toolbar does not share with an agent." });
+      }
+      message = { ...message, localOnly: true };
+    }
     return new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage(message, (response) => {
@@ -630,6 +637,9 @@
     ":host([data-vibink-snapshot]) .vb-canvas{visibility:visible!important}",
     ".vb-panel{position:fixed;z-index:5;width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;pointer-events:auto;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:radial-gradient(ellipse at top right,#322042,transparent 65%),#0d0a13;box-shadow:0 18px 48px rgba(0,0,0,.38);color:#fafafa}",
     ".vb-panel[hidden]{display:none}",
+    ":host([data-local]) .vb-viewport-controls,:host([data-local]) [data-action='diagnostics'],:host([data-local]) [data-action='suggest'],:host([data-local]) [data-action='css'],:host([data-local]) [data-area-action='snapshot'],:host([data-local]) .vb-dot{display:none!important}",
+    ":host([data-local]) .vb-area-actions{grid-template-columns:repeat(4,minmax(0,1fr));width:min(240px,calc(100vw - 16px))}:host([data-local]) [data-action='record-area']{grid-column:1/-1}",
+    ":host([data-local]) .vb-video>button::after{content:'Local';font-weight:500;color:#b6a5d0}",
     ".vb-panel-head{display:flex;align-items:center;gap:8px;min-height:48px;padding:0;border-bottom:1px solid #47394f;cursor:grab;touch-action:none}",
     ".vb-panel-title{min-width:0;flex:1;padding:12px 16px;font:650 14px/1.2 system-ui}",
     ".vb-panel-close{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;padding:12px;border:0;border-radius:0 13px 0 0;background:transparent;color:#c5bdcf;cursor:pointer}",
@@ -898,7 +908,7 @@
     const filename = globalThis.__VIBINK_CAPTURE_CONTROLS__.downloadFilename({ hostname:location.hostname, pathname:safeRoute(), capturedAt });
     // Send once; later state updates must not renew capture retention indefinitely.
     sequence = ++state.sequence;
-    const shared = await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
+    const shared = state.localOnly ? { ok: false } : await publishState(true, { captureConsented:true, captureDataUrl:dataUrl, captureRect:rect });
     areaCaptureShared = shared.ok === true && shared.ignoredAsStale !== true;
     if (!matches()) throw new Error("Selection changed. Take the snapshot again.");
     const bytes = Uint8Array.from(atob(dataUrl.split(",")[1]), character => character.charCodeAt(0));
@@ -935,12 +945,12 @@
         // Start the clipboard operation within the trusted click, before capture awaits.
         imagePromise.catch(() => {});
         await navigator.clipboard.write([new ClipboardItem({ "image/png": imagePromise.then(capture => capture.blob) })]);
-        showToast(areaCaptureShared ? "Selected area copied and available to your agent." : "Selected area copied. Agent delivery failed; reconnect and retry.");
+        showToast(state.localOnly ? "Selected area copied." : areaCaptureShared ? "Selected area copied and available to your agent." : "Selected area copied. Agent delivery failed; reconnect and retry.");
       } else if (action === "download") {
         const capture = await imagePromise, url = URL.createObjectURL(capture.blob);
         const link = document.createElement("a"); link.href = url; link.download = capture.filename;
         shadow.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
-        showToast(areaCaptureShared ? "Selected area saved and available to your agent." : "Selected area saved. Agent delivery failed; reconnect and retry.");
+        showToast(state.localOnly ? "Selected area saved." : areaCaptureShared ? "Selected area saved and available to your agent." : "Selected area saved. Agent delivery failed; reconnect and retry.");
       } else {
         await imagePromise;
         showToast(areaCaptureShared ? "Snapshot held for your agent." : "Snapshot could not reach your agent. Reconnect and retry.");
@@ -3587,7 +3597,7 @@
     if(suppressLogoClick && event.detail!==0){suppressLogoClick=false;return;}
     if(!state.enabled)return;
     if(state.request || state.assistantMessage || state.activeProposal || state.activeCompletionRequest)setFeedbackPanel(feedbackPanel.hidden);
-    else showToast(state.bridgeConnected ? "Connected to your agent" : "Agent disconnected");
+    else showToast(state.localOnly ? "Local toolbar. Nothing is shared with an agent." : state.bridgeConnected ? "Connected to your agent" : "Agent disconnected");
   });
   installHoldControl(diagnosticsButton, {
     duration:500, holdLabel:"Share errors", canHold:()=>state.enabled && !state.diagnosticsEnabled,
@@ -3825,6 +3835,7 @@
 
   async function publishState(immediate = false, capture = {}) {
     clearTimeout(publishTimer);
+    if (state.localOnly) return { ok: false, localOnly: true };
     if (!state.enabled && !immediate) return;
     const activationEpoch = state.activationEpoch;
     const probeRevision = ++bridgeProbeRevision;
@@ -3843,6 +3854,7 @@
   }
 
   function schedulePublish() {
+    if (state.localOnly) return;
     clearTimeout(publishTimer);
     publishTimer = setTimeout(() => { void publishState(); }, 140);
   }
@@ -4000,7 +4012,7 @@
 
   async function pollFeedback() {
     clearTimeout(feedbackPollTimer);
-    if (polling || !state.enabled || !state.activationEpoch) return;
+    if (state.localOnly || polling || !state.enabled || !state.activationEpoch) return;
     polling = true;
     const activationEpoch = state.activationEpoch;
     const contextRevision = state.contextRevision;
@@ -4038,6 +4050,7 @@
   }
 
   async function unregisterPageActivation() {
+    if (state.localOnly) { state.activationEpoch = 0; return; }
     const activationEpoch = state.activationEpoch;
     if (!Number.isSafeInteger(activationEpoch) || activationEpoch < 1) return;
     await send({
@@ -4060,7 +4073,19 @@
     return runStateChange(task);
   }
 
-  async function applyEnabled(enabled, restoreOwner = null) {
+  async function applyEnabled(enabled, restoreOwner = null, localOnly = false) {
+    if (enabled) {
+      state.localOnly = localOnly;
+      host.toggleAttribute("data-local", localOnly);
+      const close = toolbar.querySelector("[data-action='close']");
+      close.title = localOnly ? "Close local toolbar" : "Hide toolbar and stop sharing";
+      close.setAttribute("aria-label", close.title);
+      if (localOnly) {
+        state.bridgeConnected = false;
+        setFeedbackPanel(false);
+        clearTimeout(publishTimer);
+      }
+    }
     if (restoreOwner) clearViewportBoundState();
     state.enabled = Boolean(enabled);
     state.sequence += 1;
@@ -4070,7 +4095,7 @@
         state.enabled = false;
         throw new Error("The page removed or hid Vibink. Reload the page before reopening it.");
       }
-      const registration = await send({
+      const registration = state.localOnly ? { ok: true, active: true, activationEpoch: Date.now() } : await send({
         type: "VIBINK_STATE_CHANGED",
         pageInstanceId: state.pageInstanceId,
         enabled: true,
@@ -4107,6 +4132,10 @@
       resizeCanvas();
       updateToolUi();
       void videoControls.refresh();
+      if (state.localOnly) {
+        showToast("Local toolbar. Annotate or record without sharing.");
+        return { ok: true, enabled: true, localOnly: true };
+      }
       await viewportControls?.refresh();
       await walkthrough?.start();
       schedulePublish();
@@ -4130,8 +4159,16 @@
     return queueStateChange(() => applyEnabled(enabled));
   }
 
-  function toggle() {
-    return queueStateChange(() => applyEnabled(!state.enabled));
+  function toggle(localOnly = false) {
+    return queueStateChange(async () => {
+      if (localOnly && state.enabled) {
+        if (!state.localOnly) throw new Error("Close the shared toolbar first.");
+        return { ok: true, enabled: true, localOnly: true };
+      }
+      // An explicit Connect starts clean. Never publish earlier local marks.
+      if (state.enabled && state.localOnly) await applyEnabled(false);
+      return applyEnabled(!state.enabled, null, localOnly);
+    });
   }
 
   function restoreFromBackground(message) {
@@ -4157,8 +4194,12 @@
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if(message?.type==="VIBINK_VIEWPORT_CHANGED") {sendResponse(viewportControls?.changed(message) || {ok:true});return false;}
+    if (message?.type === "VIBINK_CHECK_LOCAL") {
+      sendResponse({ active: state.enabled && state.localOnly && sameOwner(state, message) });
+      return false;
+    }
     const action = message?.type === "VIBINK_TOGGLE"
-      ? toggle()
+      ? toggle(message.localOnly === true)
       : message?.type === "VIBINK_RESTORE"
         ? restoreFromBackground(message)
       : message?.type === "VIBINK_DISABLE"
@@ -4432,7 +4473,7 @@
   }, 900);
   setInterval(handleNavigationChange, 250);
   setInterval(() => {
-    if (!state.enabled) return;
+    if (!state.enabled || state.localOnly) return;
     if (walkthrough && !walkthrough.summary()) void walkthrough.start();
     else void publishState();
   }, 4000);

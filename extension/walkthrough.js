@@ -25,19 +25,20 @@
     const controls = toolbar.querySelector(".vb-walkthrough-controls");
     controls.append(recordButton); toolbar.append(status);
     function refresh() {
-      recordButton.innerHTML = iconSvg(recording ? "stopRecording" : gif ? "recordingReady" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : gif ? "GIF ready" : "Record area"}</span>`;
+      const save = state.localOnly && gif && !recording;
+      recordButton.innerHTML = iconSvg(recording ? "stopRecording" : gif ? "recordingReady" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : save ? "Save GIF" : gif ? "GIF ready" : "Record area"}</span>`;
       recordButton.setAttribute("aria-pressed", String(recording));
       recordButton.dataset.ready = String(Boolean(gif) && !recording);
-      const recordLabel = recording ? "Stop GIF recording" : gif ? "Replace selected-area GIF" : "Record selected area as a looping GIF";
+      const recordLabel = save ? "Download recording as GIF" : recording ? "Stop GIF recording" : gif ? "Replace selected-area GIF" : "Record selected area as a looping GIF";
       recordButton.setAttribute("aria-label", recordLabel);
       recordButton.title = `${recordLabel} (tap ~ to toggle; hold ~ then release to stop)`;
       const areaRecord = areaActions.querySelector("[data-area-action='record']");
-      areaRecord.innerHTML = iconSvg(recording ? "stopRecording" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : "Record"}</span>`;
+      areaRecord.innerHTML = iconSvg(recording ? "stopRecording" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : save ? "Save GIF" : "Record"}</span>`;
       areaRecord.setAttribute("aria-pressed", String(recording));
-      areaRecord.title = recording ? "Stop GIF recording" : "Record selected area as a looping GIF";
+      areaRecord.title = save ? recordLabel : recording ? "Stop GIF recording" : "Record selected area as a looping GIF";
       areaRecord.setAttribute("aria-label", areaRecord.title);
       for (const action of ["snapshot", "copy", "download"]) areaActions.querySelector(`[data-area-action='${action}']`).disabled = recording;
-      status.textContent = session && recording ? "Recording GIF (10s max)" : session && gif ? "GIF ready for next issue" : "";
+      status.textContent = recording ? "Recording GIF (10s max)" : gif ? (save ? "Save before scrolling" : "GIF ready for next issue") : "";
     }
     const recordMessage = (action, extra = {}) => send({ type: "VIBINK_RECORDING", action, pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch, ...extra });
     async function cancelRecording() {
@@ -52,12 +53,12 @@
       const result = await recordMessage("stop");
       if (ticket !== invalidation) return;
       recording = false; clearInterval(heartbeat); heartbeat = null;
-      if (result.ok && result.gif) { gif = { ...result.gif, area: recordingArea }; showToast("Looping GIF ready. Ask Codex to record the issue to save it locally."); }
+      if (result.ok && result.gif) { gif = { ...result.gif, area: recordingArea }; showToast(state.localOnly ? "Choose Save GIF to download the recording." : "Looping GIF ready. Ask Codex to record the issue to save it locally."); }
       else showToast(result.error || "Recording was too short. Record for at least a moment.");
       state.sequence++; refresh(); await publishState(true);
     }
     async function startRecording() {
-      if (!session) { showToast("Reconnect and reopen the toolbar before recording an area."); return; }
+      if (!session && !state.localOnly) { showToast("Reconnect and reopen the toolbar before recording an area."); return; }
       // Selecting the recording control always activates its area-selection or interaction tool.
       if (!state.areaSelection?.rect) { selectTool("select"); showToast("Record area selected: drag an area with Select, then tap or hold ~ again. No whole-page recording was started."); return; }
       selectTool("hand");
@@ -82,12 +83,26 @@
           if (!statusResult.ok || !statusResult.recording) {
             recording = false; gif = statusResult.gif ? { ...statusResult.gif, area: recordingArea } : null; clearInterval(heartbeat); heartbeat = null;
             state.sequence++; refresh(); await publishState(true);
-            showToast(gif ? "Looping GIF ready for this issue." : statusResult.error || "Recording stopped.");
+            showToast(gif ? (state.localOnly ? "Choose Save GIF to download the recording." : "Looping GIF ready for this issue.") : statusResult.error || "Recording stopped.");
           }
         } finally { pulseBusy = false; }
       }, 300);
     }
-    function toggleRecording() { return recording ? stopRecording() : startRecording(); }
+    function toggleRecording() {
+      if (state.localOnly && gif && !recording) {
+        if (!gif.dataUrl?.startsWith("data:image/gif;base64,")) return;
+        const link = document.createElement("a");
+        link.href = gif.dataUrl;
+        link.download = "Vibink-" + Date.now() + ".gif";
+        toolbar.append(link);
+        link.click();
+        link.remove();
+        gif = null;
+        refresh();
+        return;
+      }
+      return recording ? stopRecording() : startRecording();
+    }
     recordButton.addEventListener("click", (event) => { if (event.isTrusted) void toggleRecording(); });
     async function startSharing() {
       if (!state.enabled || !state.activationEpoch || session) return;
@@ -108,7 +123,7 @@
     }, { capture: true, passive: true });
     document.addEventListener("pointerleave", () => { pointer = null; });
     window.addEventListener("keydown", (event) => {
-      if (!event.isTrusted || !state.enabled || !session || !shortcutEnabled || event.defaultPrevented || event.isComposing
+      if (!event.isTrusted || !state.enabled || (!session && !state.localOnly) || !shortcutEnabled || event.defaultPrevented || event.isComposing
         || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !["~", "`"].includes(event.key) || isEditable(event)) return;
       event.preventDefault(); event.stopPropagation();
       if (keyDown) return;
@@ -162,11 +177,11 @@
     }
     refresh();
     return {
-      summary: () => session ? { id: session, recording, hasRecording: Boolean(gif) } : null,
+      summary: () => (session || state.localOnly) ? { id: session, recording, hasRecording: Boolean(gif) } : null,
       handleCommand,
       toggleRecording,
       start: startSharing,
-      invalidate() { if (!recording && !gif && !startPromise && !busy) return; if (recording || gif) showToast("Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
+      invalidate() { if (!recording && !gif && !startPromise && !busy) return; if (recording || gif) showToast(state.localOnly ? "Page changed. Save the GIF before scrolling or navigating." : "Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
       stop() { session = null; void cancelRecording(); refresh(); },
     };
   }

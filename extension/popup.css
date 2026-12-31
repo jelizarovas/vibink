@@ -75,6 +75,7 @@ input:focus-visible,textarea:focus-visible { outline: none; background: #2b2039;
 .primary { background: #7135c8; font-weight: 700; }
 .primary:hover:not(:disabled),.primary:focus-visible { background: #8346da; }
 #connected-actions { padding: 0; }
+#open-local { font-weight: 600; color: #e3d4ff; border-top: 1px solid #ffffff1f; }
 #disconnect { color: #fda4af; }
 .message { color: #d0b7f5; overflow-wrap: anywhere; }
 .message:not(:empty) { padding: 12px 16px; }

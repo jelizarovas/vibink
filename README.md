@@ -8,6 +8,12 @@ Vibink is local-first. It does not add voice to a website, and it is not embedde
 
 **Vibink 2.4.0 is available as a [GitHub release](https://github.com/jelizarovas/vibink/releases/tag/v2.4.0).** [Download the extension ZIP](https://github.com/jelizarovas/vibink/releases/download/v2.4.0/vibink-2.4.0.zip) and see the release page for its SHA-256 checksum and changes. Distribution is an unpacked Chrome extension; this is not a Chrome Web Store release.
 
+## Use Vibink without a bridge
+
+On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or use **Video** for a longer screen review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
+
+Reopen the local toolbar after a page reload. Starting a shared toolbar clears local marks. To keep a copy, download the selected area first. A screen recording continues in its own window until you stop it.
+
 ## Install or update
 
 1. Use Chrome 116 or newer. Extract the release ZIP into a permanent local folder. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, and select that folder.
@@ -25,7 +31,7 @@ The ZIP contains the browser extension. The local bridge runs from the repositor
 4. Codex uses that request's snapshot and reports actual progress. **Original / Preview** compares an available temporary preview; **Keep**, **Request changes**, and **Revert source** send an intent for Codex to handle through workspace tools.
 5. Refresh, react, and repeat. When Codex asks **Is this good enough?**, **Needs tweaks** keeps the visual context and **Looks good** clears only the current user selection and marks while pairing stays active.
 
-The extension uses Chrome's temporary `activeTab` grant to inject Vibink only after a user click. Opening the toolbar enables on-demand view sharing; hiding it stops sharing. Area recording and diagnostics each require a separate action.
+The extension uses Chrome's temporary `activeTab` grant to inject Vibink only after a user click. Opening the paired toolbar enables on-demand view sharing; hiding it stops sharing. Area recording and diagnostics each require a separate action.
 
 **Mobile / Laptop / Full** in the toolbar changes the same live tab's layout viewport without another tab or pairing. Responsive preview uses Chrome's debugger permission and notice; [read the behavior and limitations](docs/responsive-preview.md).
 

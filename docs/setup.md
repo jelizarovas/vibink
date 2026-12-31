@@ -1,5 +1,7 @@
 # Vibink setup
 
+For drawing and recording alone, click the extension on an HTTP or HTTPS page and choose **Open local toolbar**. You can skip the bridge setup below. The local toolbar does not poll for agent feedback or publish annotations. To share with Codex, close the local toolbar and connect explicitly. Save your work before switching modes.
+
 Vibink has two local pieces: the Chrome extension that overlays the selected page and the MCP bridge that connects that browser session to a Codex task. Voice stays in Codex.
 
 ## Prerequisites

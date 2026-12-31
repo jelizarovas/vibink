@@ -10,7 +10,8 @@ Vibink is designed to communicate visual intent without building a record of bro
 - No durable storage of page-derived data outside owner-started screen reviews, explicit walkthrough issue evidence and time-limited capture exports for owner-authorized delegation. Diagnostics are never saved as structured records; structured form values are never read. Images still require an owner sensitivity check.
 - No automatic persistence of page state, captures, voice or transcripts, selections, annotations, or diagnostics into the repository brain.
 - No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context.
-- Opening the toolbar enables on-demand current-visible-tab sharing; hiding it stops sharing. Area recording and diagnostics require separate actions.
+- **Open local toolbar** enables drawing and local media only. The toolbar never registers a shared page, polls the agent or uploads local marks. Local capture checks the requesting tab and document. The connection popup can still check bridge health and saved pairing status.
+- Opening the paired toolbar enables on-demand current-visible-tab sharing. Hiding it stops sharing. Area recording and diagnostics require separate actions.
 - Durable brain entries are limited to append-only, owner-confirmed, non-PII reusable learnings in the installed Vibink repository; Vibink never chooses an arbitrary target repository.
 
 ## What Vibink handles
