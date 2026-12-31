@@ -6,6 +6,7 @@ import { mkdir } from "node:fs/promises";
 import { startBridge } from "./smoke-bridge.mjs";
 import { checkPenHover } from "./pen-browser-checks.mjs";
 import { checkArrowAnchors } from "./arrow-browser-checks.mjs";
+import { checkStraightInk } from "./straight-ink-browser-checks.mjs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -94,6 +95,7 @@ try {
     return inside;
   };
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  if (local) await checkStraightInk(page, inspect);
   for (const [key, tool] of Object.entries({
     a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
     z: "arrow", x: "rectangle", c: "hand", v: "select",

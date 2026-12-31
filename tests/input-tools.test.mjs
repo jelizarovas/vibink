@@ -72,6 +72,26 @@ test("pen, mouse, and touch keep separate tools with a compatibility-mouse windo
   assert.doesNotMatch(content, /inspect-hover|hoverTarget|highlightElement/);
 });
 
+test("straight ink uses screen pixels, ignores trackpad wobble and keeps intentional diagonals", () => {
+  const straighten = vm.runInNewContext(`(${between("function straightStroke", "function smoothStrokePoints")})`,
+    { innerWidth: 1200, innerHeight: 600 });
+  const start = { x: .5, y: .5 };
+  const draft = { points: [start, { x: .4, y: .06 }] };
+  straighten(draft, { x: .25, y: .6 }); // 300px left, 60px down
+  assert.equal(draft.straight, true);
+  assert.equal(draft.points.length, 2);
+  assert.equal(draft.points[0], start);
+  assert.equal(draft.points[1].x, .25);
+  assert.equal(draft.points[1].y, .5);
+  straighten(draft, { x: .52, y: .25 });
+  assert.equal(draft.points[1].x, .5);
+  assert.equal(draft.points[1].y, .25);
+  const diagonal = { x: .65, y: .8 };
+  straighten(draft, diagonal);
+  assert.equal(draft.points[1], diagonal);
+  assert.equal(draft.points.length, 2);
+});
+
 test("select pierces same-origin frames and open shadows and publishes test ids", () => {
   assert.match(content, /function deepestElementFromPoint/);
   assert.match(content, /function pierceFromRoot/);
