@@ -10,7 +10,7 @@ Vibink is local-first. It does not add voice to a website, and it is not embedde
 
 ## Use Vibink without a bridge
 
-On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or use **Video** for a longer screen review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
+On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or use **Record** for a longer screen review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
 
 Reopen the local toolbar after a page reload. Starting a shared toolbar clears local marks. To keep a copy, download the selected area first. A screen recording continues in its own window until you stop it.
 
@@ -37,7 +37,7 @@ The extension uses Chrome's temporary `activeTab` grant to inject Vibink only af
 
 ## Record a narrated review
 
-Choose **Video** on the toolbar or **Settings → Screen recorder & saved videos** in the popup. Enable Mic or Camera if wanted, then choose a tab, window or screen. The recorder saves one WebM locally and runs until you stop it or capture is interrupted. Download from the same window for review with Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
+Use the arrow next to **Record** to choose Mic or Camera. Press **Record**, choose a surface, then pause, resume or stop on the toolbar. Open **Gallery** to scrub through your WebM or download it for Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
 
 Your marks follow the page or nested scrolling component. With **Z** (Arrow), drag from one component to another. Each end follows its own component as you scroll or resize. Other marks clear when the viewport size changes. Navigation and closing the overlay clear the drawing. Use these two keyboard rows outside text fields.
 

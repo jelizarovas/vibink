@@ -41,10 +41,19 @@ async function harness(fetchImpl) {
     .replace("void syncActionMode();", "");
   vm.runInContext(`const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:59645';
     const TASK_DIRECTORY_URL = 'http://127.0.0.1:59644';\n${source}
-    globalThis.testApi = { configureBridge, pairBridge, findLocalTasks, restoreActivePageAfterNavigation };`, context);
+    globalThis.testApi = { configureBridge, pairBridge, findLocalTasks, restoreActivePageAfterNavigation, syncActionMode };`, context);
   return { api: context.testApi, local, session, chrome };
 }
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
+
+test("action refresh skips stale tab IDs after a tab closes", async () => {
+  const { api, chrome } = await harness();
+  const updated = [];
+  chrome.tabs.query = async () => [{ id: 9 }];
+  chrome.action.setIcon = async ({ tabId }) => updated.push(tabId);
+  await api.syncActionMode({ resetTabIds: [42] });
+  assert.deepEqual(updated, [9]);
+});
 
 test("switching tasks verifies identity and revokes the old authenticated session before saving the new address", async () => {
   const calls = [];

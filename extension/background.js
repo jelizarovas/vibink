@@ -160,7 +160,7 @@ async function clearLocalSessionBoundary(expectedToken, { syncAction = true } = 
       activationEpoch: active.activationEpoch,
     }).catch(() => undefined);
   }
-  if (syncAction) await syncActionMode({ resetTabIds: [active?.tabId] });
+  if (syncAction) await syncActionMode();
   return true;
 }
 
@@ -241,12 +241,9 @@ async function setActionStatus(tabId, status = null) {
   else await chrome.action.setIcon({ tabId, imageData:await actionStatusIcon(status) });
 }
 
-async function setActionForOpenTabs({ popup, title, clearBadge = false, extraTabIds = [] }) {
+async function setActionForOpenTabs({ popup, title, clearBadge = false }) {
   const tabs = await chrome.tabs.query({}).catch(() => []);
-  const tabIds = new Set([
-    ...tabs.map((tab) => tab.id),
-    ...extraTabIds,
-  ].filter(Number.isInteger));
+  const tabIds = new Set(tabs.map(tab => tab.id).filter(Number.isInteger));
   await Promise.all([...tabIds].map(async (tabId) => {
     await chrome.action.setPopup({ tabId, popup }).catch(() => undefined);
     await chrome.action.setTitle({ tabId, title }).catch(() => undefined);
@@ -254,35 +251,35 @@ async function setActionForOpenTabs({ popup, title, clearBadge = false, extraTab
       await setActionStatus(tabId).catch(() => undefined);
     }
   }));
+  return tabIds;
 }
 
-function setUnpairedActionMode(tabId = null) {
-  return withActionLock(() => setUnpairedActionModeLocked(tabId));
+function setUnpairedActionMode() {
+  return withActionLock(() => setUnpairedActionModeLocked());
 }
 
-async function setUnpairedActionModeLocked(tabId = null) {
+async function setUnpairedActionModeLocked() {
   await chrome.action.setPopup({ popup: POPUP_PATH });
   await chrome.action.setTitle({ title: "Connect Vibink" });
   await setActionForOpenTabs({
     popup: POPUP_PATH,
     title: "Connect Vibink",
     clearBadge: true,
-    extraTabIds: [tabId],
   });
 }
 
-function syncActionMode(options = {}) {
-  return withActionLock(() => syncActionModeLocked(options));
+function syncActionMode() {
+  return withActionLock(() => syncActionModeLocked());
 }
 
-async function syncActionModeLocked({ resetTabIds = [] } = {}) {
+async function syncActionModeLocked() {
   const [session, actionError] = await Promise.all([
     getBridgeSession({ syncAction: false }),
     readActionError(),
   ]);
   const active = session ? await getActivePage() : null;
   if (!session) {
-    await setUnpairedActionModeLocked(active?.tabId || resetTabIds.find(Number.isInteger) || null);
+    await setUnpairedActionModeLocked();
     return;
   }
 
@@ -293,20 +290,18 @@ async function syncActionModeLocked({ resetTabIds = [] } = {}) {
       popup: POPUP_PATH,
       title: "Vibink needs attention",
       clearBadge: true,
-      extraTabIds: resetTabIds,
     });
     return;
   }
 
   await chrome.action.setPopup({ popup: "" });
   await chrome.action.setTitle({ title: "Open Vibink toolbar" });
-  await setActionForOpenTabs({
+  const openTabs = await setActionForOpenTabs({
     popup: "",
     title: "Open Vibink toolbar",
     clearBadge: true,
-    extraTabIds: resetTabIds,
   });
-  if (active) {
+  if (active && openTabs.has(active.tabId)) {
     await chrome.action.setPopup({ tabId: active.tabId, popup: POPUP_PATH }).catch(() => undefined);
     await chrome.action.setTitle({
       tabId: active.tabId,
@@ -331,13 +326,12 @@ async function showActionRecoveryLocked(tab, error) {
   });
   await chrome.action.setPopup({ popup: POPUP_PATH });
   await chrome.action.setTitle({ title: "Vibink needs attention" });
-  await setActionForOpenTabs({
+  const openTabs = await setActionForOpenTabs({
     popup: POPUP_PATH,
     title: "Vibink needs attention",
     clearBadge: true,
-    extraTabIds: [tab?.id],
   });
-  if (Number.isInteger(tab?.id)) {
+  if (openTabs.has(tab?.id)) {
     await chrome.action.setPopup({ tabId: tab.id, popup: POPUP_PATH }).catch(() => undefined);
     await chrome.action.setTitle({ tabId: tab.id, title: "Vibink needs attention" }).catch(() => undefined);
     await setActionStatus(tab.id, "attention").catch(() => undefined);
@@ -468,9 +462,8 @@ async function configureBridgeLocked(baseUrl, taskId = null) {
   const current = await getBridgeConfig();
   if (current.baseUrl === normalized && current.taskId === taskId) return { ok: true, baseUrl: normalized, unchanged: true };
   disconnecting = true;
-  let previousTabId = null;
   try {
-    previousTabId = (await disableActiveOverlay(true))?.tabId || null;
+    await disableActiveOverlay(true);
     const session = await getBridgeSession();
     if (session) {
       try {
@@ -491,7 +484,7 @@ async function configureBridgeLocked(baseUrl, taskId = null) {
   } finally {
     await takeActivePage();
     disconnecting = false;
-    await syncActionMode({ resetTabIds: [previousTabId] });
+    await syncActionMode();
   }
   return { ok: true, baseUrl: normalized };
 }
@@ -508,9 +501,8 @@ async function pairBridgeLocked(pin) {
   const config = await getBridgeConfig();
   await verifySelectedTask(config.baseUrl, config.taskId);
   disconnecting = true;
-  let previousTabId = null;
   try {
-    previousTabId = (await disableActiveOverlay(true, { requireBridgeClear: true }))?.tabId || null;
+    await disableActiveOverlay(true, { requireBridgeClear: true });
     await takeActivePage();
     const result = await bridgeFetch("/pair", {
       method: "POST",
@@ -530,7 +522,7 @@ async function pairBridgeLocked(pin) {
     return { ok: true, sessionId: result.sessionId };
   } finally {
     disconnecting = false;
-    await syncActionMode({ resetTabIds: [previousTabId] });
+    await syncActionMode();
   }
 }
 
@@ -618,9 +610,7 @@ async function registerActivePage(sender, pageInstanceId, enabled, activationEpo
     }
   }
   await clearActionError();
-  await syncActionMode({
-    resetTabIds: [tabId, transition.previous?.tabId],
-  });
+  await syncActionMode();
   return transition.result;
 }
 
@@ -686,7 +676,7 @@ async function disableActiveOverlay(clearPageState = false, { requireBridgeClear
       `The previous Vibink page could not be cleared, so pairing was cancelled: ${bridgeClearError.message}`,
     );
   }
-  await syncActionMode({ resetTabIds: [active.tabId] });
+  await syncActionMode();
   return active;
 }
 
@@ -700,7 +690,6 @@ function forgetOfflineBridgeSession() {
 
 async function forgetOfflineBridgeSessionLocked() {
   disconnecting = true;
-  let previousTabId = null;
   try {
     const session = await getBridgeSession();
     if (!session) return { ok: true, forgotten: false, revocationConfirmed: false };
@@ -712,25 +701,23 @@ async function forgetOfflineBridgeSessionLocked() {
       if (error.status || error.message !== "The local Vibink bridge is not reachable.") throw error;
     }
 
-    previousTabId = (await disableActiveOverlay(true))?.tabId || null;
+    await disableActiveOverlay(true);
     const forgotten = await clearBridgeSession(session.token);
     await takeActivePage();
     await clearActionError();
     return { ok: true, forgotten, revocationConfirmed: false };
   } finally {
     disconnecting = false;
-    await syncActionMode({ resetTabIds: [previousTabId] });
+    await syncActionMode();
   }
 }
 
 async function disconnectBridgeLocked(expectedOwner = null) {
   disconnecting = true;
-  let previousTabId = null;
   try {
     if (expectedOwner) {
       const active = await takeActivePageIfMatches(expectedOwner);
       if (!active) return { ok: true, ignored: true };
-      previousTabId = active.tabId;
       await clearBridgeStateForOwner(active);
       try {
         await chrome.tabs.sendMessage(active.tabId, {
@@ -743,7 +730,7 @@ async function disconnectBridgeLocked(expectedOwner = null) {
         // A removed tab has no live overlay to clear.
       }
     } else {
-      previousTabId = (await disableActiveOverlay(true))?.tabId || null;
+      await disableActiveOverlay(true);
     }
     const session = await getBridgeSession();
     if (session) {
@@ -763,7 +750,7 @@ async function disconnectBridgeLocked(expectedOwner = null) {
   } finally {
     if (!expectedOwner) await takeActivePage();
     disconnecting = false;
-    await syncActionMode({ resetTabIds: [previousTabId] });
+    await syncActionMode();
   }
 }
 
@@ -785,7 +772,7 @@ async function clearActivePageForNavigation(tabId) {
   try {
     await clearBridgeStateForOwner(active);
   } finally {
-    await syncActionMode({ resetTabIds: [tabId] });
+    await syncActionMode();
   }
 }
 
@@ -807,7 +794,7 @@ async function restoreActivePageAfterNavigation(tabId) {
     // Revoked activeTab access or a closed/replaced document needs a new click.
     await clearActivePageIfMatches(active);
   } finally {
-    await syncActionMode({ resetTabIds: [tabId] });
+    await syncActionMode();
   }
 }
 
@@ -853,7 +840,7 @@ async function toggleFromUserGesture(tab = null) {
     }
     const result = await toggleTab(target);
     await clearActionError();
-    await syncActionMode({ resetTabIds: [target.id] });
+    await syncActionMode();
     return result;
   });
 }
@@ -932,6 +919,7 @@ chrome.tabs.onActivated.addListener(() => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  void videoControl({ action: "stop", tabId }).catch(() => {});
   void viewport.stop(tabId).catch(()=>{});
   void getActivePage().then((active) => {
     if (active?.tabId === tabId) return disconnectBridge(active);
@@ -947,37 +935,62 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "complete") void runNavigationTransition(() => restoreActivePageAfterNavigation(tabId)).catch(() => undefined);
 });
 
-// The recorder owns its media, independently of worker suspension and pairing.
-// Only relay commands for the originating tab, never a stream or a file.
+// The recorder owns its media independently of worker suspension and pairing.
 const videoQueue = createSerialQueue();
-async function videoCommand(message, sender) {
-  const fromPopup = sender.url === chrome.runtime.getURL("popup.html") && message.action === "open";
-  if (!fromPopup && (sender.frameId !== 0 || !["open","status","pause","stop","mic","cam"].includes(message.action))) {
-    throw new Error("Use the active Vibink toolbar.");
+const videoControl = options => chrome.runtime.sendMessage({ type: "VIBINK_VIDEO_CONTROL", ...options });
+const engineUrl = () => chrome.runtime.getURL("video-engine.html");
+async function finishVideo(message, sender) {
+  if (sender.tab || sender.url !== engineUrl()) return;
+  const result = await videoControl({ action: "idle" });
+  if (!result?.idle) return;
+  await chrome.tabs.sendMessage(message.tabId, { type: "VIBINK_VIDEO_DONE", notice: message.notice },
+    { frameId: 0 }).catch(() => {});
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+  if (contexts.some(c => c.documentId === sender.documentId && c.documentUrl === engineUrl())) {
+    await chrome.offscreen.closeDocument();
   }
-  const tabId = fromPopup ? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id
-    : (await assertMediaPage(sender, message.pageInstanceId, message.activationEpoch, message.localOnly)).tabId;
-  const url = chrome.runtime.getURL("video.html") + "#" + tabId;
-  if (message.action === "open") {
-    const windows = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
-    const existing = windows.find(c => c.documentUrl?.split("#")[0] === chrome.runtime.getURL("video.html"));
+}
+
+async function videoCommand(message, sender) {
+  const { action } = message;
+  const url = chrome.runtime.getURL("video.html");
+  const gallery = sender.url === url;
+  const fromPopup = sender.url === chrome.runtime.getURL("popup.html") && action === "open";
+  if (gallery && !["status","pause","stop"].includes(action)) throw new Error("Use the recording toolbar.");
+  if (!["open","start","status","pause","stop","mic","cam"].includes(action)) throw new Error("Unknown video action.");
+  if (!gallery && !fromPopup) {
+    if (sender.frameId !== 0) throw new Error("Use the active Vibink toolbar.");
+    await assertMediaPage(sender, message.pageInstanceId, message.activationEpoch, message.localOnly);
+  }
+  const tabId = sender.tab?.id;
+  if (action === "open") {
+    const [existing] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
     if (existing) {
       await chrome.windows.update(existing.windowId, { focused: true });
       await chrome.tabs.update(existing.tabId, { active: true });
-    } else {
-      await chrome.windows.create({ url, type: "popup", width: 440, height: 690, focused: true });
-    }
+    } else await chrome.tabs.create({ url });
     return { ok: true };
   }
-  return chrome.runtime.sendMessage({ type: "VIBINK_VIDEO_CONTROL", action: message.action, tabId })
-    .catch(() => ({ ok: true, phase: "Closed" }));
+  if (action === "start") {
+    const [visible] = await chrome.tabs.query({ active: true, windowId: sender.tab.windowId });
+    if (visible?.id !== tabId) throw new Error("Return to the recording tab.");
+    const [existing] = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+    if (existing && existing.documentUrl !== engineUrl()) throw new Error("Finish the area recording first.");
+    if (!existing) await chrome.offscreen.createDocument({ url: "video-engine.html",
+      reasons: ["DISPLAY_MEDIA", "USER_MEDIA", "WORKERS", "BLOBS"],
+      justification: "Keep an explicitly started local screen review recording while you annotate." });
+  }
+  return videoControl({ action, tabId, gallery, mic: message.mic === true, cam: message.cam === true })
+    .catch(() => action === "status" ? { ok: true, phase: "Closed" } : { ok: false, error: "Recorder unavailable." });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
     case "VIBINK_VIDEO":
-      return respondAsync(sendResponse, message.action === "open"
+      return respondAsync(sendResponse, ["open", "start"].includes(message.action)
         ? videoQueue(() => videoCommand(message, sender)) : videoCommand(message, sender));
+    case "VIBINK_VIDEO_DONE":
+      return respondAsync(sendResponse, videoQueue(() => finishVideo(message, sender)));
     case "VIBINK_GET_VIEWPORT":
     case "VIBINK_SET_VIEWPORT":
       return respondAsync(sendResponse,(async()=>{

@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 
 const modules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE, ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
 const { chromium } = createRequire(join(modules, "package.json"))("playwright");
+const inkOnly = process.argv.includes("--ink-only");
 const extension = resolve("extension");
 const dir = resolve(".validation", "video-" + Date.now());
 await mkdir(dir, { recursive: true });
@@ -25,7 +26,7 @@ let browser, bridge;
 try {
   browser = await chromium.launchPersistentContext(join(dir, "profile"), {
     executablePath: process.env.VIBINK_CHROMIUM_EXECUTABLE, headless: true, channel: "chromium",
-    args: ["--enable-unsafe-extension-debugging","--disable-extensions-except="+extension, "--load-extension="+extension],
+    args: [...(inkOnly ? [] : ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]), "--enable-unsafe-extension-debugging","--disable-extensions-except="+extension, "--load-extension="+extension],
   });
   const worker = browser.serviceWorkers()[0] || await browser.waitForEvent("serviceworker");
   const local = process.argv.includes("--local");
@@ -69,6 +70,7 @@ try {
         const host = document.querySelector("[data-vibink]");
         const node = chrome.dom.openOrClosedShadowRoot(host).querySelector(sel);
         if (key === "rect") return node.getBoundingClientRect().toJSON();
+        if (key === "width") return node.naturalWidth;
         if (key === "color") return getComputedStyle(node).backgroundColor;
         if (Array.isArray(key)) {
           const ctx = node.getContext("2d");
@@ -95,149 +97,172 @@ try {
     return inside;
   };
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  if (local) await checkStraightInk(page, inspect);
-  for (const [key, tool] of Object.entries({
-    a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
-    z: "arrow", x: "rectangle", c: "hand", v: "select",
-  })) {
-    const selector = '[data-tool="' + tool + '"]';
-    assert.equal(await inspect(selector, "aria-keyshortcuts"), key.toUpperCase());
-    await page.keyboard.press(key);
-    assert.equal(await inspect(selector, "aria-pressed"), "true", key + " selects " + tool);
-  }
-  await page.keyboard.press("a");
-  await page.keyboard.press("a");
-  assert.equal(await inspect('[data-tool="pen"]', "aria-expanded"), "true");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("=");
-  await page.keyboard.press("Escape");
-  await page.mouse.move(390,310);
-  await page.mouse.down(); await page.mouse.move(170,310,{steps:16}); await page.mouse.up();
-  assert.deepEqual(await ink(), [255,0,0]);
-  await page.locator("main").evaluate(node => node.scrollTop = 100);
-  await wait(150);
-  assert.deepEqual(await ink(), [0,0,255], "ink follows its anchor above the panel");
-  await page.locator("main").evaluate(node => node.scrollTop = 50);
-  await wait(150);
-  assert.deepEqual(await ink(), [0,255,0]);
-  await page.evaluate(() => scrollTo(0,50));
-  await wait(150);
-  assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.press("d");
-  await page.mouse.click(200,210); // Erase from the part drawn outside the panel.
-  assert.deepEqual(await ink(), [0,0,0]);
-  await page.keyboard.press("Control+z");
-  assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.down("d");
-  await wait(150);
-  assert.equal(await inspect("[data-tool=eraser] .vb-eraser-slot","data-holding"), "true");
-  await page.keyboard.up("d");
-  await wait(450);
-  assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.down("d"); await wait(610); await page.keyboard.up("d");
-  assert.deepEqual(await ink(), [0,0,0]);
-  await page.evaluate(() => scrollTo(0,0));
-  await wait(150);
-  await page.keyboard.press("Control+z");
-  assert.deepEqual(await ink(), [0,255,0]);
-  console.log("PASS keyboard, scroll anchoring, eraser undo and hold cancellation");
-  if (local) {
-    await page.keyboard.press("v");
-    await page.mouse.move(280, 280);
-    await page.mouse.down();
-    await page.mouse.move(520, 370, {steps: 8});
-    await page.mouse.up();
-    const gifButton = await inspect('[data-action="record-area"]');
-    await page.mouse.click(gifButton.x+10, gifButton.y+10);
-    await wait(1800);
-    assert.equal(await inspect('[data-action="record-area"]', "aria-pressed"), "true", await inspect(".vb-toast", "text"));
-    await page.mouse.click(gifButton.x+10, gifButton.y+10);
-    await wait(1000);
-    const selector = '[data-action="record-area"]';
-    assert.equal(await inspect(selector, "data-ready"), "true", await inspect(".vb-toast", "text"));
-    const box = await inspect(selector);
-    const saving = page.waitForEvent("download", {timeout: 5000});
-    await page.mouse.click(box.x + box.width/2, box.y + box.height/2);
-    const download = await saving;
-    assert.match(download.suggestedFilename(), /\.gif$/);
-    await download.saveAs(join(dir, "area.gif"));
-    console.log("PASS unpaired GIF capture and download");
-    await checkArrowAnchors(page, inspect);
-    await checkPenHover(page, inspect);
-  }
-  const pending = browser.waitForEvent("page", {timeout:6000});
-  await click("open");
-  const video = await pending;
-  await video.waitForURL(url + "#"+tab);
-  const fakeDevices = async () => video.evaluate(() => {
-    function pixels(color, w) {
-      const c = document.createElement("canvas");
-      c.width = w; c.height = 360;
-      const ctx = c.getContext("2d");
-      let i=0;
-      setInterval(() => {
-        ctx.fillStyle = color; ctx.fillRect(0,0,w,360);
-        ctx.fillStyle = "white"; ctx.fillRect(i++ % w,0,20,80);
-      },40);
-      return c.captureStream(25);
+  async function checkInk() {
+    if (local) await checkStraightInk(page, inspect);
+    for (const [key, tool] of Object.entries({
+      a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
+      z: "arrow", x: "rectangle", c: "hand", v: "select",
+    })) {
+      const selector = '[data-tool="' + tool + '"]';
+      assert.equal(await inspect(selector, "aria-keyshortcuts"), key.toUpperCase());
+      await page.keyboard.press(key);
+      assert.equal(await inspect(selector, "aria-pressed"), "true", key + " selects " + tool);
     }
-    navigator.mediaDevices.getDisplayMedia = async () => pixels("#0055ff",640);
-    navigator.mediaDevices.getUserMedia = async options => {
-      if (options.video) return pixels("#ff2200",360);
-      const audio = new AudioContext();
-      const out = audio.createMediaStreamDestination();
-      const tone = audio.createOscillator();
-      tone.connect(out); tone.start();
-      return out.stream;
-    };
-  });
-  await fakeDevices();
-  await video.click("#mic"); await video.click("#cam"); await video.click("#start");
-  await video.waitForFunction(() => document.querySelector("#phase").textContent === "Recording",null,{timeout:6000});
-  await video.setViewportSize({width: 424, height: 640});
-  assert.ok(await video.locator("#stop").isVisible());
-  assert.ok(await video.locator("#pause").isVisible());
-  await wait(2600);
-  await video.screenshot({path:join(dir,"recording.png")});
-  await page.bringToFront();
-  await page.screenshot({path:join(dir,"toolbar.png")});
-  await click("pause");
-  await video.waitForFunction(() => document.querySelector("#phase").textContent === "Paused");
-  await click("mic"); await click("cam");
-  await video.waitForFunction(() => document.querySelectorAll('[aria-pressed=false]').length === 2);
-  await click("pause");
-  await wait(1500);
-  await click("stop");
-  await video.locator("article a").first().waitFor({timeout:6000});
-  async function save(name) {
-    const pending = video.waitForEvent("download");
-    await video.locator("article a").first().click();
-    await (await pending).saveAs(join(dir,name));
+    await page.keyboard.press("a");
+    await page.keyboard.press("a");
+    assert.equal(await inspect('[data-tool="pen"]', "aria-expanded"), "true");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("=");
+    await page.keyboard.press("Escape");
+    await page.mouse.move(390,310);
+    await page.mouse.down(); await page.mouse.move(170,310,{steps:16}); await page.mouse.up();
+    assert.deepEqual(await ink(), [255,0,0]);
+    await page.locator("main").evaluate(node => node.scrollTop = 100);
+    await wait(150);
+    assert.deepEqual(await ink(), [0,0,255], "ink follows its anchor above the panel");
+    await page.locator("main").evaluate(node => node.scrollTop = 50);
+    await wait(150);
+    assert.deepEqual(await ink(), [0,255,0]);
+    await page.evaluate(() => scrollTo(0,50));
+    await wait(150);
+    assert.deepEqual(await ink(), [0,0,255]);
+    await page.keyboard.press("d");
+    await page.mouse.click(200,210); // Erase from the part drawn outside the panel.
+    assert.deepEqual(await ink(), [0,0,0]);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await ink(), [0,0,255]);
+    await page.keyboard.down("d");
+    await wait(150);
+    assert.equal(await inspect("[data-tool=eraser] .vb-eraser-slot","data-holding"), "true");
+    await page.keyboard.up("d");
+    await wait(450);
+    assert.deepEqual(await ink(), [0,0,255]);
+    await page.keyboard.down("d"); await wait(610); await page.keyboard.up("d");
+    assert.deepEqual(await ink(), [0,0,0]);
+    await page.evaluate(() => scrollTo(0,0));
+    await wait(150);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await ink(), [0,255,0]);
+    console.log("PASS keyboard, scroll anchoring, eraser undo and hold cancellation");
+    if (local) {
+      await page.keyboard.press("v");
+      await page.mouse.move(280, 280);
+      await page.mouse.down();
+      await page.mouse.move(520, 370, {steps: 8});
+      await page.mouse.up();
+      await click("settings");
+      const gifButton = await inspect('[data-action="record-area"]');
+      await page.mouse.click(gifButton.x+10, gifButton.y+10);
+      await wait(1800);
+      assert.equal(await inspect('[data-action="record-area"]', "aria-pressed"), "true", await inspect(".vb-toast", "text"));
+      await page.mouse.click(gifButton.x+10, gifButton.y+10);
+      await wait(1000);
+      const selector = '[data-action="record-area"]';
+      assert.equal(await inspect(selector, "data-ready"), "true", await inspect(".vb-toast", "text"));
+      const box = await inspect(selector);
+      const saving = page.waitForEvent("download", {timeout: 5000});
+      await page.mouse.click(box.x + box.width/2, box.y + box.height/2);
+      const download = await saving;
+      assert.match(download.suggestedFilename(), /\.gif$/);
+      await download.saveAs(join(dir, "area.gif"));
+      console.log("PASS unpaired GIF capture and download");
+      await checkArrowAnchors(page, inspect);
+      await checkPenHover(page, inspect);
+    }
   }
-  await save("normal.webm");
-  console.log("PASS recording, toolbar controls, pause, resume and save");
-  await video.click("#start");
-  await wait(3500);
-  await video.waitForFunction(() => !document.querySelector("#saved").textContent.startsWith("0 KB"));
-  await video.close({runBeforeUnload:false});
-  // Recovery must not depend on an active bridge or the original page.
-  await popup.bringToFront();
-  if (!local) await popup.getByRole("button", {name: "Disconnect", exact: true}).click();
-  else {
-    assert.deepEqual(await worker.evaluate(() => sharedRequests), []);
-    assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get(["vibink.activePage", "vibink.session"])), {});
-    console.log("PASS no bridge traffic or shared activation from local toolbar");
+  async function checkVideo() {
+    async function phase(expected) {
+      for (let i = 0; i < 120; i++) {
+        if (await inspect(".vb-video","data-phase") === expected) return;
+        await wait(100);
+      }
+      assert.fail("Expected " + expected + ", got " + await inspect(".vb-video","data-phase") + " " + await inspect(".vb-toast","text") + " " + errors);
+    }
+    const pages = browser.pages().length;
+    const size = await inspect(".vb-toolbar");
+    await page.screenshot({path:join(dir,"idle.png")});
+    await click("settings");
+    await page.screenshot({path:join(dir,"menu.png")});
+    await click("mic");
+    await click("cam");
+    assert.equal(await inspect("[data-video=cam]", "aria-pressed"), "true");
+    await click("start");
+    await phase("Recording");
+    for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
+    await wait(2200);
+    assert.equal(browser.pages().length, pages);
+    assert.ok(await inspect(".vb-camera-preview","width"));
+    assert.ok((await inspect(".vb-camera-preview")).height);
+    await page.screenshot({path:join(dir,"recording.png")});
+    assert.equal((await inspect(".vb-toolbar")).height, size.height);
+    await click("pause");
+    await phase("Paused");
+    await page.screenshot({path:join(dir,"paused.png")});
+    await wait(900);
+    await click("pause");
+    await phase("Recording");
+    await wait(2200);
+    await click("stop");
+    await phase("Closed");
+    console.log("PASS inline recording, live camera, pause and resume", dir);
+    const pending = browser.waitForEvent("page", {timeout:6000});
+    await click("open");
+    const gallery = await pending;
+    await gallery.waitForURL(url);
+    await gallery.locator("#download[href]").waitFor({timeout:8000});
+    async function save(view, filename) {
+      const download = view.waitForEvent("download");
+      await view.locator("#download").click();
+      await (await download).saveAs(join(dir,filename));
+    }
+    assert.equal(await gallery.locator("#live").isVisible(), false);
+    await save(gallery,"normal.webm");
+    await gallery.screenshot({path:join(dir,"gallery.png")});
+    const seek = async view => view.locator("#player").evaluate(async video => {
+      if (!video.readyState) await new Promise(r => video.onloadedmetadata = r);
+      if (!Number.isFinite(video.duration)) return false;
+      const target = video.duration * .6;
+      video.currentTime = target;
+      await new Promise((resolve,reject) => {
+        video.onseeked = resolve;
+        setTimeout(() => reject(new Error("seek timed out")),5000);
+      });
+      return Math.abs(video.currentTime - target) < .1 && video.duration;
+    }, undefined, {timeout:10000});
+    const duration = await seek(gallery);
+    assert.ok(duration > 3 && duration < 15, String(duration));
+    console.log("PASS seek with duration",duration);
+    await gallery.close();
+    await page.bringToFront();
+    await click("start");
+    await phase("Recording");
+    const liveTab = browser.waitForEvent("page", {timeout:6000});
+    await click("open");
+    const controls = await liveTab;
+    await controls.waitForURL(url);
+    await controls.locator("#pause").click({ timeout: 6000 });
+    await phase("Paused");
+    await controls.getByText("Resume", {exact:true}).click();
+    await phase("Recording");
+    await controls.close();
+    await page.bringToFront();
+    await wait(3600);
+    await worker.evaluate(() => chrome.offscreen.closeDocument());
+    await phase("Closed");
+    await popup.bringToFront();
+    const reopened = browser.waitForEvent("page", {timeout:6000});
+    await popup.locator("#toggle-settings").click();
+    await popup.locator("#open-video").click();
+    const recovered = await reopened;
+    await recovered.waitForURL(url);
+    await recovered.locator("#download[href]").waitFor({timeout:8000});
+    assert.equal(await recovered.locator("#list button").count(), 2);
+    await save(recovered,"interrupted.webm");
+    console.log("PASS interrupted file recovered",dir);
   }
-  await popup.locator("#status-label[aria-label=Disconnected]").waitFor({state: "attached"});
-  await popup.locator("#toggle-settings").click();
-  const libraryWindow = browser.waitForEvent("page", {timeout:6000});
-  await popup.locator("#open-video").click();
-  const recovered = await libraryWindow;
-  await recovered.locator("article a").nth(1).waitFor({timeout:6000});
-  const download = recovered.waitForEvent("download");
-  await recovered.locator("article a").first().click();
-  await (await download).saveAs(join(dir,"interrupted.webm"));
-  console.log("PASS interrupted file recovered",dir);
+  if (inkOnly) await checkInk();
+  else await checkVideo();
+  if (local) assert.deepEqual(await worker.evaluate(()=>sharedRequests),[]);
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

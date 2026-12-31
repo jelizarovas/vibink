@@ -2,23 +2,26 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vibink · Screen review</title>
+<title>Vibink · Gallery</title>
 <link rel="stylesheet" href="video.css">
 <main>
-  <header><img src="vibink-mark.svg" alt="" width="30" height="30"><h1>Screen review</h1><span id="phase">Ready</span></header>
-  <section>
-    <output id="time">00:00</output>
-    <div id="saved">Local WebM · no time limit</div>
-    <div class="row"><button id="mic" aria-pressed="false">Mic off</button><button id="cam" aria-pressed="false">Camera off</button></div>
-    <button id="start">Choose screen &amp; record</button>
-    <div class="row" hidden id="transport"><button id="pause">Pause</button><button id="stop">Stop &amp; save</button></div>
+  <header><img src="vibink-mark.svg" width="34" height="34" alt="Vibink"><h1>Gallery</h1><span id="count"></span></header>
+  <section id="live" hidden aria-label="Current recording">
+    <output id="phase"></output><button id="pause">Pause</button><button id="stop">Stop</button>
   </section>
   <p id="notice" role="status"></p>
-  <p>Share only what you want in the video. Avoid private information and get consent before recording others. No system audio or uploads.</p>
-  <p>Keep this window open. Hiding the toolbar won’t stop recording. Pausing keeps devices on.</p>
-  <h2>On this device</h2>
-  <p>Download a copy for Astra. Interrupted videos may be incomplete. Keep a backup before clearing browser data or removing Vibink.</p>
-  <div id="library"></div>
+  <div id="library" hidden>
+    <section>
+      <video id="player" controls playsinline preload="metadata" aria-label="Selected recording"></video>
+      <footer><strong id="title"></strong><a id="download">Download</a><button id="delete">Delete</button></footer>
+    </section>
+    <nav id="list" aria-label="Recordings"></nav>
+  </div>
+  <details><summary>Device access</summary>
+    <button data-device="audio">Allow microphone</button>
+    <button data-device="video">Allow camera</button>
+    <output id="access"></output>
+  </details>
 </main>
 <script type="module" src="video.js"></script>
 </html>

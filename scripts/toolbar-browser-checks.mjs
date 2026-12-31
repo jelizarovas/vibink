@@ -78,7 +78,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
       assert.ok(edge.left <= 1 && edge.right <= 1, `${name}: group must reach toolbar border`);
       assert.equal(edge.insetLeft, 0); assert.equal(edge.insetRight, 0); assert.ok(edge.insetTop <= 1);
     }
-    for (const [attribute, value] of [["data-tool", "pen"], ["data-action", "color"], ["data-action", "record-area"], ["data-action", "info"], ["data-action", "close"]]) {
+    for (const [attribute, value] of [["data-tool", "pen"], ["data-action", "color"], ["data-action", "record-area"], ["data-video", "open"], ["data-action", "info"], ["data-action", "close"]]) {
       await inspect(attribute, value, function () { this.scrollIntoView({ block: "nearest" }); });
       const box = await inspect(attribute, value, function () { const r = this.getBoundingClientRect(); return { x: r.x, y: r.y }; });
       await page.mouse.move(box.x + (value === "info" ? 7 : 1), box.y + (value === "info" ? 7 : 1));
@@ -93,7 +93,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
       });
       const hoverLabel = `${name}/${value}: ${JSON.stringify(hover)}`;
       const outerRadius = touch ? 15 : 11;
-      assert.deepEqual(hover.radii, value === "close" ? [0, outerRadius, 0, 0] : value === "record-area" ? [0, 0, 0, outerRadius] : value === "info" ? [outerRadius, 0, 0, 0] : [0, 0, 0, 0], hoverLabel);
+      assert.deepEqual(hover.radii, value === "close" ? [0, outerRadius, 0, 0] : value === "open" ? [0, 0, 0, outerRadius] : value === "info" ? [outerRadius, 0, 0, 0] : [0, 0, 0, 0], hoverLabel);
       assert.equal(hover.hovered, true, hoverLabel); assert.equal(hover.cornersHit, true, hoverLabel);
       if (!touch) assert.notEqual(hover.background, "rgba(0, 0, 0, 0)", `${name}: hover must fill button corners`);
     }
