@@ -100,6 +100,8 @@ Vibink keeps sanitized route, viewport, component/area selection, an `editFocus`
 
 ### Input and draft controls
 
+- Press **Z** and drag from a sidebar item to a file, for example. The tail stays on the sidebar item while the tip follows the file. Select the arrow and drag either handle to change just that endpoint. A tip can travel offscreen and return. If a page removes either target from the DOM, Vibink hides the arrow until the same element returns.
+
 - When drawing, a dot under the pen shows the current color and thickness. Vibink blocks page hover while the pen is in range, including between strokes. Lift the pen out of hover range before tapping or scrolling with a finger. Otherwise the first touch can land on the drawing canvas. After a pen is detected, the stylus keeps its own tool so Interact can stay on mouse; click Select again (or hold it) and use **Separate pen tool** to turn that split off. Compatibility mouse events that follow a pen are ignored for 900ms.
 - Use A for Pen, S for Highlight, D for Eraser, F for Ruler and G for Text. The lower row has Z for Arrow, X for Shape, C for Interact and V for Select. Shift+X draws an ellipse. Hold D for half a second to clear your marks. Ctrl+Z undoes ink and Ctrl+Shift+Z or Ctrl+Y redoes it, including while Interact is selected, unless a page field is focused.
 - On compatible pens, holding the barrel button temporarily enters Select; a tip tap selects one component and a tip drag creates the marquee. Releasing restores the earlier tool. Mouse context menus are not intercepted.
