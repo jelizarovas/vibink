@@ -51,6 +51,19 @@ async function harness({ permission = true, pairError = null, configureError = n
   };
 }
 
+test("unpaired and offline users can open a local toolbar without touching pairing", async () => {
+  for (const offline of [false, true]) {
+    const h = await harness({offline});
+    const button = h.elements.get("#open-local");
+    assert.equal(button.hidden, false);
+    await button.handlers.click({isTrusted:false});
+    assert.equal(h.closed, false);
+    await button.handlers.click({isTrusted:true});
+    assert.equal(h.closed, true);
+    assert.deepEqual(h.calls.map(m => m.type), ["VIBINK_GET_STATUS", "VIBINK_OPEN_LOCAL"]);
+  }
+});
+
 test("one connection string separates the PIN from the permitted request origin", () => {
   assert.deepEqual(parseConnectionString(valid), { baseUrl:"http://127.0.0.1:59645", originPattern:"http://127.0.0.1:59645/*", pin:"012345" });
   for (const host of ["localhost", "10.0.0.2", "172.16.0.2", "192.168.1.2", "[::1]", "[fd00::1]"]) {

@@ -13,13 +13,18 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
     generation++; owner = null; frameSource = null; return serial(close);
   }
   async function handle(message, sender) {
-    const current = await assertActivePage(sender, message.pageInstanceId, message.activationEpoch);
-    if (!(await getBridgeSession())) throw new Error("Reconnect Vibink first.");
+    if (message.localOnly && message.action === "cancel") {
+      if (owner?.localOnly) await stop({ ...message, tabId: sender.tab?.id });
+      return { ok: true };
+    }
+    const validate = () => assertActivePage(sender, message.pageInstanceId, message.activationEpoch, message.localOnly);
+    const current = await validate();
+    if (!current.localOnly && !(await getBridgeSession())) throw new Error("Reconnect Vibink first.");
     if (message.action === "cancel") { await stop(current); return { ok: true }; }
     const ticket = generation;
     return serial(async () => {
       if (ticket !== generation) throw new Error("Recording context changed.");
-      await assertActivePage(sender, message.pageInstanceId, message.activationEpoch);
+      await validate();
       const [visible] = await chrome.tabs.query({ active: true, windowId: sender.tab.windowId });
       if (visible?.id !== current.tabId) { await close(); owner = null; frameSource = null; throw new Error("Return to the Vibink tab."); }
       if (message.action === "start") {
@@ -27,13 +32,13 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
         frameSource = null;
         owner = { ...current };
         await close();
-        const responsive = viewport && (await viewport.status(current.tabId)).mode !== "full";
+        const responsive = !current.localOnly && viewport && (await viewport.status(current.tabId)).mode !== "full";
         await chrome.offscreen.createDocument({ url: "recorder.html", reasons: [responsive ? "BLOBS" : "USER_MEDIA"], justification: "Record the owner-selected tab area as a local silent GIF." });
         try {
           const streamId = responsive ? null : await chrome.tabCapture.getMediaStreamId({ targetTabId: current.tabId });
           const firstFrame = responsive ? await viewport.capture(current.tabId,message.rect) : null;
           if(responsive && !firstFrame)throw new Error("Recording viewport changed.");
-          await assertActivePage(sender,message.pageInstanceId,message.activationEpoch);
+          await validate();
           if (ticket !== generation) throw new Error("Recording context changed.");
           if(responsive)frameSource={sender,message:{pageInstanceId:message.pageInstanceId,activationEpoch:message.activationEpoch},rect:message.rect,ticket};
           const result = await dispatch({ action: "start", streamId, firstFrame, rect: message.rect, pointer: message.pointer });
@@ -46,7 +51,7 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
       if (!["pointer", "stop", "status"].includes(message.action)) throw new Error("Unknown recording action.");
       const result = await dispatch({ action: message.action, pointer: message.pointer });
       if(message.action === "stop" || (message.action === "status" && !result?.recording))frameSource=null;
-      await assertActivePage(sender, message.pageInstanceId, message.activationEpoch);
+      await validate();
       if (ticket !== generation) throw new Error("Recording context changed.");
       return result;
     });

@@ -25,8 +25,8 @@ try {
     args: ["--enable-unsafe-extension-debugging","--disable-extensions-except="+extension, "--load-extension="+extension],
   });
   const worker = browser.serviceWorkers()[0] || await browser.waitForEvent("serviceworker");
-  const { tool } = await startBridge(new URL(worker.url()).hostname, resolve("."), dir, child => { bridge = child; });
-  const info = await tool("vibink_connection_info");
+  const local = process.argv.includes("--local");
+  const tool = local ? null : (await startBridge(new URL(worker.url()).hostname, resolve("."), dir, child => { bridge = child; })).tool;
   const url = worker.url().replace(/background\.js$/, "video.html");
   const errors = [];
   browser.on("weberror", e => errors.push(String(e.error())));
@@ -36,11 +36,29 @@ try {
   const tab = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
   const popup = await browser.newPage();
   await popup.goto(url.replace("video.html", "popup.html"));
-  await popup.locator("#connection-string").fill(info.connectionString);
-  await popup.getByRole("button", { name:"Connect", exact:true }).click();
-  await popup.locator("#status-label[aria-label=Connected]").waitFor({state:"attached"});
+  if (!local) {
+    const info = await tool("vibink_connection_info");
+    await popup.locator("#connection-string").fill(info.connectionString);
+    await popup.getByRole("button", { name:"Connect", exact:true }).click();
+    await popup.locator("#status-label[aria-label=Connected]").waitFor({state:"attached"});
+  } else {
+    await popup.locator("#open-local").waitFor();
+    await worker.evaluate(() => {
+      globalThis.sharedRequests = [];
+      chrome.runtime.onMessage.addListener(m => {
+        if (["VIBINK_BRIDGE_REQUEST", "VIBINK_STATE_CHANGED"].includes(m.type)) sharedRequests.push(m.type);
+      });
+    });
+  }
   await page.bringToFront();
-  const activated = await popup.evaluate(() => chrome.runtime.sendMessage({ type: "VIBINK_TOGGLE_ACTIVE" }));
+  if (local) {
+    const cdp = await browser.browser().newBrowserCDPSession();
+    const {targetInfos} = await cdp.send("Target.getTargets", {filter:[{ type: "tab", exclude: false }]});
+    const target = targetInfos.find(info => info.url === page.url());
+    await cdp.send("Extensions.triggerAction", {id: new URL(worker.url()).hostname, targetId: target.targetId});
+    await page.bringToFront();
+  }
+  const activated = await popup.evaluate(local => chrome.runtime.sendMessage({ type: local ? "VIBINK_OPEN_LOCAL" : "VIBINK_TOGGLE_ACTIVE" }), local);
   assert.ok(activated.ok, activated.error);
   const inspect = (selector, prop = "rect") => worker.evaluate(async ({tab,selector,prop}) => {
     const [result] = await chrome.scripting.executeScript({ target: {tabId: tab}, args: [selector,prop],
@@ -48,6 +66,7 @@ try {
         const host = document.querySelector("[data-vibink]");
         const node = chrome.dom.openOrClosedShadowRoot(host).querySelector(sel);
         if (key === "rect") return node.getBoundingClientRect().toJSON();
+        if (key === "text") return node.textContent;
         if (key === "ink") return [310, 260, 210].map(y => node.getContext("2d").getImageData(350,y,1,1).data[3]);
         return node.getAttribute(key);
       } });
@@ -102,6 +121,28 @@ try {
   await page.keyboard.press("Control+z");
   assert.deepEqual(await ink(), [0,255,0]);
   console.log("PASS keyboard, scroll anchoring, eraser undo and hold cancellation");
+  if (local) {
+    await page.keyboard.press("v");
+    await page.mouse.move(280, 280);
+    await page.mouse.down();
+    await page.mouse.move(520, 370, {steps: 8});
+    await page.mouse.up();
+    const gifButton = await inspect('[data-action="record-area"]');
+    await page.mouse.click(gifButton.x+10, gifButton.y+10);
+    await wait(1800);
+    assert.equal(await inspect('[data-action="record-area"]', "aria-pressed"), "true", await inspect(".vb-toast", "text"));
+    await page.mouse.click(gifButton.x+10, gifButton.y+10);
+    await wait(1000);
+    const selector = '[data-action="record-area"]';
+    assert.equal(await inspect(selector, "data-ready"), "true", await inspect(".vb-toast", "text"));
+    const box = await inspect(selector);
+    const saving = page.waitForEvent("download", {timeout: 5000});
+    await page.mouse.click(box.x + box.width/2, box.y + box.height/2);
+    const download = await saving;
+    assert.match(download.suggestedFilename(), /\.gif$/);
+    await download.saveAs(join(dir, "area.gif"));
+    console.log("PASS unpaired GIF capture and download");
+  }
   const pending = browser.waitForEvent("page", {timeout:6000});
   await click("open");
   const video = await pending;
@@ -159,7 +200,12 @@ try {
   await video.close({runBeforeUnload:false});
   // Recovery must not depend on an active bridge or the original page.
   await popup.bringToFront();
-  await popup.getByRole("button", {name: "Disconnect", exact: true}).click();
+  if (!local) await popup.getByRole("button", {name: "Disconnect", exact: true}).click();
+  else {
+    assert.deepEqual(await worker.evaluate(() => sharedRequests), []);
+    assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get(["vibink.activePage", "vibink.session"])), {});
+    console.log("PASS no bridge traffic or shared activation from local toolbar");
+  }
   await popup.locator("#status-label[aria-label=Disconnected]").waitFor({state: "attached"});
   await popup.locator("#toggle-settings").click();
   const libraryWindow = browser.waitForEvent("page", {timeout:6000});

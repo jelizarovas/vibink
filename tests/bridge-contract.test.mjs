@@ -535,7 +535,8 @@ test("extension state transport is page-instance scoped and keeps consent gates"
   assert.match(background, /const \[stillVisibleTab\] = await chrome\.tabs\.query/);
   assert.match(background, /tabActivationRevision !== activationRevision/);
   assert.match(background, /chrome\.tabs\.onActivated\.addListener/);
-  assert.match(background, /await assertActivePage\(sender, pageInstanceId, activationEpoch\)/);
+  assert.match(background, /if \(!localOnly\) return assertActivePage\(sender, pageInstanceId, activationEpoch\)/);
+  assert.match(background, /type: "VIBINK_CHECK_LOCAL", pageInstanceId, activationEpoch,[\s\S]{0,50}documentId: sender\.documentId/);
   assert.match(background, /return disconnectBridge\(active\)/);
   assert.match(background, /takeActivePageIfMatches\(expectedOwner\)/);
   assert.match(background, /disableActiveOverlay\(true, \{ requireBridgeClear: true \}\)/);
@@ -586,8 +587,8 @@ test("content state clears privacy-bound context and preserves host-page interac
   assert.match(diagnosticsSource, /if \(wasEnabled\) state\.sequence \+= 1/);
   assert.match(content, /feedback\.annotations\.slice\(-MAX_ANNOTATIONS\)/);
   assert.match(content, /function queueStateChange\(task\)/);
-  assert.match(content, /async function applyEnabled\(enabled, restoreOwner = null\)/);
-  assert.match(content, /return queueStateChange\(\(\) => applyEnabled\(!state\.enabled\)\)/);
+  assert.match(content, /async function applyEnabled\(enabled, restoreOwner = null, localOnly = false\)/);
+  assert.match(content, /return queueStateChange\(async \(\) => \{[\s\S]{0,500}if \(state\.enabled && state\.localOnly\) await applyEnabled\(false\);[\s\S]{0,40}return applyEnabled\(!state\.enabled, null, localOnly\)/);
   assert.match(content, /function disableFromBackground\(message\)/);
   assert.match(disableSource, /return queueStateChange\(\(\) => \{/);
   assert.match(disableSource, /if \(!sameOwner\(/);

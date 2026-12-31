@@ -29,7 +29,7 @@ const runNavigationTransition = createSerialQueue();
 let disconnecting = false;
 let tabActivationRevision = 0;
 const viewport = createViewportController();
-const recording = createRecordingController({ assertActivePage, getBridgeSession, viewport });
+const recording = createRecordingController({ assertActivePage: assertMediaPage, getBridgeSession, viewport });
 
 function normalizeBridgeUrl(input) {
   let url;
@@ -818,9 +818,10 @@ async function activeTab() {
   return tab;
 }
 
-async function toggleTab(tab = null, restoreOwner = null) {
+async function toggleTab(tab = null, restoreOwner = null, localOnly = false) {
   const target = tab || await activeTab();
   const message = restoreOwner ? { type: "VIBINK_RESTORE", owner: restoreOwner } : { type: "VIBINK_TOGGLE" };
+  if (localOnly) message.localOnly = true;
   let response;
   try {
     response = await chrome.tabs.sendMessage(target.id, message);
@@ -865,8 +866,23 @@ async function handleActionGesture(tab = null) {
   }
 }
 
-async function captureTab(sender, pageInstanceId, activationEpoch) {
-  await assertActivePage(sender, pageInstanceId, activationEpoch);
+// A local toolbar never takes the paired page's slot. Confirm the exact live
+// document before each media operation, including after a worker restart.
+async function assertMediaPage(sender, pageInstanceId, activationEpoch, localOnly = false) {
+  if (!localOnly) return assertActivePage(sender, pageInstanceId, activationEpoch);
+  const tabId = sender.tab?.id;
+  if (sender.frameId !== 0 || !Number.isInteger(tabId) || !sender.documentId) {
+    throw new Error("Open the local toolbar on a regular webpage.");
+  }
+  const reply = await chrome.tabs.sendMessage(tabId, {
+    type: "VIBINK_CHECK_LOCAL", pageInstanceId, activationEpoch,
+  }, { documentId: sender.documentId });
+  if (!reply?.active) throw new Error("Reopen the local toolbar on this tab.");
+  return { tabId, pageInstanceId, activationEpoch, localOnly: true };
+}
+
+async function captureTab(sender, pageInstanceId, activationEpoch, localOnly) {
+  await assertMediaPage(sender, pageInstanceId, activationEpoch, localOnly);
   if (!Number.isInteger(sender.tab?.windowId)) throw new Error("Capture must be requested from an active Vibink tab.");
   const activationRevision = tabActivationRevision;
   const [visibleTab] = await chrome.tabs.query({ active: true, windowId: sender.tab.windowId });
@@ -881,7 +897,7 @@ async function captureTab(sender, pageInstanceId, activationEpoch) {
   if (tabActivationRevision !== activationRevision || stillVisibleTab?.id !== sender.tab.id) {
     throw new Error("The active tab changed during capture, so Vibink discarded the frame.");
   }
-  await assertActivePage(sender, pageInstanceId, activationEpoch);
+  await assertMediaPage(sender, pageInstanceId, activationEpoch, localOnly);
   return { ok: true, dataUrl };
 }
 
@@ -940,7 +956,7 @@ async function videoCommand(message, sender) {
     throw new Error("Use the active Vibink toolbar.");
   }
   const tabId = fromPopup ? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id
-    : (await assertActivePage(sender, message.pageInstanceId, message.activationEpoch)).tabId;
+    : (await assertMediaPage(sender, message.pageInstanceId, message.activationEpoch, message.localOnly)).tabId;
   const url = chrome.runtime.getURL("video.html") + "#" + tabId;
   if (message.action === "open") {
     const windows = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
@@ -1045,10 +1061,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return respondAsync(sendResponse, forgetOfflineBridgeSession());
     case "VIBINK_BRIDGE_REQUEST":
       return respondAsync(sendResponse, bridgeRequest(message, sender));
+    case "VIBINK_OPEN_LOCAL":
+      if (sender.url !== chrome.runtime.getURL(POPUP_PATH)) {
+        sendResponse({ ok: false, error: "Open the local toolbar from the extension popup." });
+        return false;
+      }
+      return respondAsync(sendResponse, toggleTab(null, null, true));
     case "VIBINK_TOGGLE_ACTIVE":
       return respondAsync(sendResponse, toggleFromUserGesture());
     case "VIBINK_CAPTURE":
-      return respondAsync(sendResponse, captureTab(sender, message.pageInstanceId, message.activationEpoch));
+      return respondAsync(sendResponse, captureTab(sender, message.pageInstanceId, message.activationEpoch, message.localOnly));
     case "VIBINK_STATE_CHANGED":
       return respondAsync(sendResponse, registerActivePage(
         sender,
