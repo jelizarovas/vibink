@@ -11,7 +11,8 @@ async function status(preview = false) {
   const seconds = Math.floor(ms / 1000);
   const time = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
   const frame = preview && s.mixer?.devices().cam ? await s.mixer.preview() : undefined;
-  return { ok: true, phase: s.phase, time, ...s.mixer?.devices(), frame, warning: s.warning };
+  return { ok: true, phase: s.phase, time, ...s.mixer?.devices(), frame,
+    layout: frame ? s.mixer.cameraPosition() : undefined, warning: s.warning };
 }
 
 function openDisk(s) {
@@ -130,6 +131,10 @@ async function control(message) {
   } else if (s && action === "stop") {
     stop(s);
   } else if (s && ["Recording", "Paused"].includes(s.phase)) {
+    if (action === "layout") {
+      s.mixer.moveCamera(message.layout);
+      return { ok: true };
+    }
     if (action === "pause") {
       if (s.phase === "Recording") {
         s.recorder.pause();

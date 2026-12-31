@@ -90,7 +90,7 @@ async function existingChromium() {
 }
 
 try {
-  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "video-controls.js", "content.js"]) await access(join(project, "extension", name));
+  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "camera-layout.js", "video-controls.js", "content.js"]) await access(join(project, "extension", name));
   const fixture = await readFile(join(project, "tests", "browser-smoke", "fixture.html"));
   server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": request.url === "/favicon.ico" ? "image/x-icon" : "text/html; charset=utf-8", "Cache-Control": "no-store" });

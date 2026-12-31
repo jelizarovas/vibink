@@ -2,6 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appendChunk } from "../extension/video-disk.js";
 import { reserveIndex, webmIndex } from "../extension/video-webm.js";
+import "../extension/camera-layout.js";
+
+test("camera coordinates stay inside portrait and landscape frames at both size limits", () => {
+  const { box, layout } = globalThis.__VIBINK_CAMERA__;
+  assert.deepEqual(layout(), { x: 1, y: 1, size: 20 });
+  assert.deepEqual(layout({ x: -1, y: 2, size: 0 }), { x: 0, y: 1, size: 10 });
+  assert.deepEqual(layout({ size: 80 }), { x: 1, y: 1, size: 40 });
+  for (const [w, h] of [[320,640], [1920,1080], [800,800]]) {
+    for (const x of [0, .5, 1]) {
+      for (const size of [10, 20, 40]) {
+        const position = layout({ x, y: 1-x, size });
+        const { left, top, diameter } = box(position, w, h);
+        assert.ok(left > 0 && top > 0 && left + diameter < w && top + diameter < h);
+        const scaled = box(position, w * 2, h * 2);
+        assert.equal(scaled.left, left * 2);
+        assert.equal(scaled.top, top * 2);
+        assert.equal(scaled.diameter, diameter * 2);
+      }
+    }
+  }
+});
 
 // Streaming segment, empty Info, one video track and two SimpleBlocks.
 const sample = Buffer.from(

@@ -194,10 +194,56 @@ try {
     assert.ok(await inspect(".vb-camera-preview","width"));
     assert.ok((await inspect(".vb-camera-preview")).height);
     await page.screenshot({path:join(dir,"recording.png")});
+    const bubble = () => inspect(".vb-camera-preview");
+    const initial = await bubble();
+    const center = b => [b.x + b.width / 2, b.y + b.height / 2];
+    await page.keyboard.press("a");
+    await page.mouse.move(...center(initial));
+    await page.mouse.down();
+    await page.mouse.move(300, 230, {steps: 10});
+    await page.mouse.up();
+    const moved = await bubble();
+    assert.ok(center(moved).every((v, i) => Math.abs(v - [300, 230][i]) < 2), JSON.stringify(moved));
+    assert.deepEqual(await inspect(".vb-canvas", [[300,230]]), [false]);
+    await page.keyboard.press("[");
+    assert.ok((await bubble()).width < initial.width);
+    await page.keyboard.press("0");
+    assert.deepEqual(await bubble(), initial);
+    await page.keyboard.press("c");
+    await page.evaluate(() => document.body.append(document.createElement("input")));
+    await page.locator("input").focus();
+    await page.keyboard.press("]");
+    assert.equal(await page.locator("input").inputValue(), "]");
+    assert.deepEqual(await bubble(), initial);
+    await page.locator("input").evaluate(el => el.remove());
     assert.equal((await inspect(".vb-toolbar")).height, size.height);
     await click("pause");
     await phase("Paused");
     await page.screenshot({path:join(dir,"paused.png")});
+    await page.keyboard.press("]");
+    assert.ok((await bubble()).width > initial.width);
+    const large = await bubble();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const [x, y] = center(large);
+    await touch("touchStart", { x, y });
+    await touch("touchMove", { x: 500, y: 400 });
+    await touch("touchEnd");
+    assert.ok(Math.abs(center(await bubble())[0] - 500) < 2, "finger moves bubble");
+    const pen = (type, x, y, buttons) => cdp.send("Input.dispatchMouseEvent", {
+      type, x, y, pointerType: "pen", button: "left", buttons, force: buttons ? .5 : 0,
+    });
+    await pen("mousePressed", 500, 400, 1);
+    await pen("mouseMoved", 330, 340, 1);
+    await pen("mouseReleased", 330, 340, 0);
+    assert.ok(Math.abs(center(await bubble())[0] - 330) < 2, "stylus moves bubble");
+    await cdp.detach();
+    await page.mouse.move(...center(await bubble()));
+    await page.mouse.down();
+    await page.mouse.move(1, 1, {steps: 6});
+    await page.mouse.up();
+    const corner = await bubble();
+    assert.ok(corner.x > 0 && corner.x < 20 && corner.y > 0 && corner.y < 20);
     await wait(900);
     await click("pause");
     await phase("Recording");
@@ -232,6 +278,22 @@ try {
     const duration = await seek(gallery);
     assert.ok(duration > 3 && duration < 15, String(duration));
     console.log("PASS seek with duration",duration);
+    const rim = await gallery.locator("#player").evaluate(async video => {
+      video.currentTime = video.duration * .9;
+      await new Promise(resolve => video.onseeked = resolve);
+      const ctx = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext("2d");
+      ctx.drawImage(video, 0, 0);
+      // Synthetic input is green. Sample the white camera border on the
+      // right and bottom of a 25% bubble at the top left, with a 2% inset.
+      const side = Math.min(video.videoWidth, video.videoHeight);
+      const mid = Math.round(side * .145), edge = Math.round(side * .27);
+      return [[edge,mid], [mid,edge]].map(([x,y]) => {
+        const pixels = ctx.getImageData(x-3,y-3,7,7).data;
+        return pixels.some((v,i) => i%4 === 0 && v>175 && pixels[i+2]>175);
+      });
+    }, undefined, {timeout:10000});
+    assert.deepEqual(rim, [true,true]);
+    console.log("PASS camera drag, resize, reset, editable input, and decoded recording position");
     await gallery.close();
     await page.bringToFront();
     await click("start");

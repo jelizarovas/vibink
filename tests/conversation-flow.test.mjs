@@ -20,6 +20,7 @@ function gestureHarness() {
   };
   const context = vm.createContext({ copyPreview:null,
     state, handlers, publishes: 0, captureControls: { dragging:false },
+    videoControls: { dragging: () => false },
     window: { innerWidth: 1000, innerHeight: 800, addEventListener: (name, fn) => { handlers[name] = fn; } },
     location: { origin: "https://example.test" },
     canvas: { hasPointerCapture: () => false },
@@ -53,6 +54,14 @@ const pointerEvent = {
   isTrusted: true, pointerType: "mouse", pointerId: 1,
   preventDefault() {}, stopImmediatePropagation() {},
 };
+
+test("releasing a camera drag leaves the annotation gesture alone", () => {
+  const harness = gestureHarness();
+  harness.context.videoControls.dragging = id => id === pointerEvent.pointerId;
+  harness.handlers.pointerup(pointerEvent);
+  assert.equal(harness.snapshot().drawing, true);
+  assert.equal(harness.context.publishes, 0);
+});
 
 test("an eraser release with no hit publishes the end of drawing with a newer sequence", () => {
   const harness = gestureHarness();

@@ -613,7 +613,7 @@
     ".vb-video:has(.vb-transport:not([hidden])){background:#2b1425}.vb-video .vb-transport:not([hidden])+button{width:100%;height:39%;top:auto;bottom:0;color:#fda4af}.vb-video[data-phase=Paused] .vb-transport+button{color:#fcd34d}",
     ".vb-transport{display:grid;position:absolute;inset:0 0 39%;grid-template-columns:1fr 1fr}.vb-transport [data-video=pause] i{box-sizing:content-box;width:4px;height:13px;border-inline:4px solid currentColor}.vb-video[data-phase=Paused] [data-video=pause] i{border:7px solid transparent;border-left:11px solid currentColor;border-right:0;width:0;height:0}.vb-transport [data-video=stop] i{width:13px;height:13px;border-radius:3px;background:#fb7185}",
     ".vb-devices{display:grid;position:fixed;z-index:7;width:162px;max-height:calc(100vh - 16px);overflow:auto;border:1px solid #58456a;border-radius:12px;padding:4px;background:#21192a;box-shadow:0 8px 22px #0004}.vb-devices button{min-height:40px;justify-content:space-between;padding:0 9px;border-radius:8px;font-size:12px}.vb-devices [data-video]:after{content:attr(data-value);color:#b4a7c5}.vb-devices button[aria-pressed=true]:after{color:#6ee7b7}.vb-devices small{font:500 10px/1.4 system-ui;color:#c4b7d1;padding:6px 9px}.vb-toolbar .vb-devices .vb-action{min-height:40px;padding:0 9px;flex-direction:row-reverse}.vb-devices .vb-control-label{font:600 12px system-ui}",
-    ".vb-camera-preview{position:fixed;z-index:3;bottom:16px;right:16px;width:min(20vmin,240px);aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 0 0 2px #fff,0 4px 20px #0005;pointer-events:none}.vb-camera-preview:not([src]){display:none}",
+    ".vb-camera-preview{position:fixed;z-index:3;aspect-ratio:1;object-fit:cover;border-radius:50%;box-shadow:0 0 0 2px #fff,0 4px 20px #0005;pointer-events:auto;touch-action:none;user-select:none;cursor:grab}.vb-camera-preview:active{cursor:grabbing}.vb-camera-preview:not([src]){display:none}",
     ".vb-tool[data-stylus='true']::after{content:'';position:absolute;right:7px;top:7px;width:5px;height:5px;border-radius:50%;background:#67e8f9}",
     ".vb-tool[data-tool='select'][data-stylus='true']::after{right:auto;left:6px;top:18px}",
     ".vb-tool[aria-pressed='true'],.vb-action[aria-pressed='true']{background:#7135c8;color:#fff}",
@@ -3066,6 +3066,7 @@
 
   window.addEventListener("pointermove", (event) => {
     if (!event.isTrusted) return;
+    if (videoControls.dragging(event.pointerId)) return;
     shiftSelectionActive = Boolean(event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event));
     if (drawingPointerId === null) previewSelection(event);
     if (drawingPointerId !== event.pointerId && eventFromOverlayChrome(event)) {
@@ -3209,6 +3210,7 @@
 
   window.addEventListener("pointerup", (event) => {
     if (!event.isTrusted) return;
+    if (videoControls.dragging(event.pointerId)) return;
     if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
@@ -4523,6 +4525,9 @@
       cancelActivePointerGesture("hand"); return;
     }
     if (eventTargetsEditableControl(event)) return;
+    if (videoControls.shortcut(event)) {
+      event.preventDefault(); event.stopImmediatePropagation(); return;
+    }
     if (selectedAnnotationIds.size && ["Delete", "Backspace"].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault(); event.stopImmediatePropagation(); deleteSelectedAnnotation(); return;
     }

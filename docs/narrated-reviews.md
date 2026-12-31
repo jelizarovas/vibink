@@ -6,6 +6,12 @@ Use **Pause** for interruptions. Pause omits media from the file but keeps devic
 
 To review with Astra, download the recording, check it for sensitive material and attach it to a video-capable conversation. Ask for a timestamped issue list with the observed behavior, intended change and any uncertainty. Nothing is sent automatically.
 
+## Move the camera
+
+Drag the camera bubble with a mouse, pen or finger while recording or paused. Press **[** to shrink it, **]** to enlarge it or **0** to restore its default size and bottom-right position. The shortcuts work on the originating tab while the bubble is visible and leave text fields alone.
+
+The bubble ranges from 10% to 40% of the shorter side in 5% steps. The recording uses the same relative placement within the chosen surface. Sharing a tab that contains the toolbar gives the closest match. Each new recording starts at 20%.
+
 ## Privacy review and threat model
 
 - Screen pixels can include private fields, customer records, notifications, other windows and the recorder itself. Use a test account and the smallest appropriate surface. Avoid sensitive content and get permission from everyone who may be seen or heard. Never use this mode to record Codex conversations. No system or tab audio is requested.

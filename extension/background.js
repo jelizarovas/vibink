@@ -815,7 +815,7 @@ async function toggleTab(tab = null, restoreOwner = null, localOnly = false) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
-      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "video-controls.js", "content.js"],
+      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "camera-layout.js", "video-controls.js", "content.js"],
     });
     response = await chrome.tabs.sendMessage(target.id, message);
   }
@@ -957,12 +957,17 @@ async function videoCommand(message, sender) {
   const gallery = sender.url === url;
   const fromPopup = sender.url === chrome.runtime.getURL("popup.html") && action === "open";
   if (gallery && !["status","pause","stop"].includes(action)) throw new Error("Use the recording toolbar.");
-  if (!["open","start","status","pause","stop","mic","cam"].includes(action)) throw new Error("Unknown video action.");
+  if (!["open","start","status","pause","stop","mic","cam","layout"].includes(action)) throw new Error("Unknown video action.");
   if (!gallery && !fromPopup) {
     if (sender.frameId !== 0) throw new Error("Use the active Vibink toolbar.");
     await assertMediaPage(sender, message.pageInstanceId, message.activationEpoch, message.localOnly);
   }
   const tabId = sender.tab?.id;
+  if (action === "layout") {
+    const { x, y, size } = message.layout || {};
+    if (![x, y, size].every(Number.isFinite)) throw new Error("Invalid camera position.");
+    return videoControl({ action, tabId, layout: { x, y, size } });
+  }
   if (action === "open") {
     const [existing] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
     if (existing) {
