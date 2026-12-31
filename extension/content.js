@@ -1924,7 +1924,6 @@
   function drawAnnotation(annotation) {
     if (!annotation || !anchors.visible(annotation)) return;
     context.save();
-    anchors.clipToScrollport(context, annotation);
     applyStroke(annotation);
     if (annotation.type === "pen" || annotation.type === "highlighter" || annotation.type === "laser") {
       const points = annotation.points || [];

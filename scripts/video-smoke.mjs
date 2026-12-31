@@ -69,7 +69,11 @@ try {
         if (key === "rect") return node.getBoundingClientRect().toJSON();
         if (key === "color") return getComputedStyle(node).backgroundColor;
         if (key === "text") return node.textContent;
-        if (key === "ink") return [310, 260, 210].map(y => node.getContext("2d").getImageData(350,y,1,1).data[3]);
+        if (key === "ink") {
+          const ctx = node.getContext("2d");
+          // Sample the same stroke inside the panel and beyond its left edge.
+          return [350, 200].map(x => [310, 260, 210].map(y => ctx.getImageData(x,y,1,1).data[3]));
+        }
         return node.getAttribute(key);
       } });
     return result.result;
@@ -79,7 +83,11 @@ try {
     assert.ok(box.width && box.height, action);
     await page.mouse.click(box.x + box.width/2, box.y + box.height/2);
   };
-  const ink = () => inspect(".vb-canvas", "ink");
+  const ink = async () => {
+    const [inside, outside] = await inspect(".vb-canvas", "ink");
+    assert.deepEqual(outside, inside, "ink crosses the scroll panel boundary intact");
+    return inside;
+  };
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   for (const [key, tool] of Object.entries({
     a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
@@ -96,9 +104,12 @@ try {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("=");
   await page.keyboard.press("Escape");
-  await page.mouse.move(310,310);
-  await page.mouse.down(); await page.mouse.move(390,310,{steps:10}); await page.mouse.up();
+  await page.mouse.move(390,310);
+  await page.mouse.down(); await page.mouse.move(170,310,{steps:16}); await page.mouse.up();
   assert.deepEqual(await ink(), [255,0,0]);
+  await page.locator("main").evaluate(node => node.scrollTop = 100);
+  await wait(150);
+  assert.deepEqual(await ink(), [0,0,255], "ink follows its anchor above the panel");
   await page.locator("main").evaluate(node => node.scrollTop = 50);
   await wait(150);
   assert.deepEqual(await ink(), [0,255,0]);
@@ -106,7 +117,7 @@ try {
   await wait(150);
   assert.deepEqual(await ink(), [0,0,255]);
   await page.keyboard.press("d");
-  await page.mouse.click(350,210);
+  await page.mouse.click(200,210); // Erase from the part drawn outside the panel.
   assert.deepEqual(await ink(), [0,0,0]);
   await page.keyboard.press("Control+z");
   assert.deepEqual(await ink(), [0,0,255]);
