@@ -9,7 +9,7 @@ test("the action is one-click only for a live paired idle session", async () => 
   assert.match(background, /const runActionTransition = createSerialQueue\(\)/);
   assert.match(background, /function withActionLock/);
   assert.match(background, /function syncActionMode/);
-  assert.match(background, /return withActionLock\(\(\) => syncActionModeLocked\(options\)\)/);
+  assert.match(background, /return withActionLock\(\(\) => syncActionModeLocked\(\)\)/);
   assert.match(background, /async function syncActionModeLocked/);
   assert.match(background, /async function setActionForOpenTabs/);
   assert.match(background, /const tabs = await chrome\.tabs\.query\(\{\}\)/);

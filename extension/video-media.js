@@ -16,6 +16,17 @@ export function createMixer(display, onFailure) {
   const stream = new MediaStream([output, ...destination.stream.getAudioTracks()]);
   let stopped = false, busy = false, last = -Infinity;
   let background, portrait, mic, cam, source;
+  const thumbnail = new OffscreenCanvas(192, 192);
+  async function preview() {
+    const frame = portrait;
+    if (!frame || stopped) return;
+    const w = frame.displayWidth, h = frame.displayHeight, d = Math.min(w, h);
+    thumbnail.getContext("2d").drawImage(frame, (w - d) / 2, (h - d) / 2, d, d, 0, 0, 192, 192);
+    const image = await thumbnail.convertToBlob({ type: "image/jpeg", quality: .72 });
+    if (!cam || stopped || image.size > 65536) return;
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    return "data:image/jpeg;base64," + btoa(String.fromCharCode(...bytes));
+  }
 
   function paint() {
     const now = performance.now();
@@ -99,7 +110,7 @@ export function createMixer(display, onFailure) {
   // Periodic keyframe opportunities for a still screen, or a dropped last frame.
   const tick = setInterval(paint, 500);
   return {
-    stream, toggle, resume: () => audio.resume(),
+    stream, toggle, preview, resume: () => audio.resume(),
     devices: () => ({ mic: !!mic, cam: !!cam }),
     close() {
       stopped = true;

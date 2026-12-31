@@ -7,7 +7,15 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
   const { createSerialQueue, sameOwner, validArea } = globalThis.__VIBINK_LIFECYCLE__;
   const serial = createSerialQueue();
   const dispatch = (message) => chrome.runtime.sendMessage({ target: "vibink-recorder", ...message });
-  async function close() { if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument(); }
+  async function close() {
+    if (!await chrome.offscreen.hasDocument()) return;
+    // Tab switching and GIF cleanup must never tear down a long recording.
+    if (chrome.runtime.getContexts) {
+      const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+      if (!contexts.some(c => c.documentUrl === chrome.runtime.getURL("recorder.html"))) return;
+    }
+    await chrome.offscreen.closeDocument();
+  }
   function stop(expected = null) {
     if (expected && !sameOwner(owner, expected)) return Promise.resolve();
     generation++; owner = null; frameSource = null; return serial(close);
@@ -32,6 +40,7 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
         frameSource = null;
         owner = { ...current };
         await close();
+        if (await chrome.offscreen.hasDocument()) throw new Error("Stop the screen recording before recording a GIF.");
         const responsive = !current.localOnly && viewport && (await viewport.status(current.tabId)).mode !== "full";
         await chrome.offscreen.createDocument({ url: "recorder.html", reasons: [responsive ? "BLOBS" : "USER_MEDIA"], justification: "Record the owner-selected tab area as a local silent GIF." });
         try {
@@ -50,7 +59,12 @@ export function createRecordingController({ assertActivePage, getBridgeSession, 
       if (!sameOwner(owner, current)) throw new Error("No recording for this page.");
       if (!["pointer", "stop", "status"].includes(message.action)) throw new Error("Unknown recording action.");
       const result = await dispatch({ action: message.action, pointer: message.pointer });
-      if(message.action === "stop" || (message.action === "status" && !result?.recording))frameSource=null;
+      if (message.action === "stop" || (message.action === "status" && !result?.recording)) {
+        // The reply now owns the complete GIF. Release Chrome's one offscreen
+        // document so Record can start without switching tabs first.
+        frameSource = null;
+        await close();
+      }
       await validate();
       if (ticket !== generation) throw new Error("Recording context changed.");
       return result;
