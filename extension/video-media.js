@@ -1,3 +1,5 @@
+import "./camera-layout.js";
+
 // Drive composition from actual media frames. requestAnimationFrame is suspended
 // in background windows, and a static screen may emit no frames while talking.
 export function createMixer(display, onFailure) {
@@ -16,6 +18,8 @@ export function createMixer(display, onFailure) {
   const stream = new MediaStream([output, ...destination.stream.getAudioTracks()]);
   let stopped = false, busy = false, last = -Infinity;
   let background, portrait, mic, cam, source;
+  const { layout, box } = globalThis.__VIBINK_CAMERA__;
+  let position = layout();
   const thumbnail = new OffscreenCanvas(192, 192);
   async function preview() {
     const frame = portrait;
@@ -43,8 +47,7 @@ export function createMixer(display, onFailure) {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(background, (width - w * fit) / 2, (height - h * fit) / 2, w * fit, h * fit);
     if (portrait) {
-      const d = Math.round(Math.min(width, height) * .2);
-      const x = width - d - 16, y = height - d - 16;
+      const { left: x, top: y, diameter: d } = box(position, width, height);
       const pw = portrait.displayWidth, ph = portrait.displayHeight;
       const side = Math.min(pw, ph);
       ctx.save();
@@ -111,6 +114,11 @@ export function createMixer(display, onFailure) {
   const tick = setInterval(paint, 500);
   return {
     stream, toggle, preview, resume: () => audio.resume(),
+    cameraPosition: () => position,
+    moveCamera(next) {
+      position = layout(next);
+      paint();
+    },
     devices: () => ({ mic: !!mic, cam: !!cam }),
     close() {
       stopped = true;

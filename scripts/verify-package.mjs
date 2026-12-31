@@ -181,7 +181,7 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
   assert(relativeFileSet.has("compat.js"), "Click-to-inject compatibility helpers are missing from the package.");
   assert(relativeFileSet.has("content.js"), "Click-to-inject content.js is missing from the package.");
   assert(relativeFileSet.has("capture-controls.js"), "Capture area controls are missing from the package.");
-  for (const file of ["ink-anchors.js", "video-controls.js", "video.html", "video.css", "video.js", "video-disk.js", "video-media.js", "video-webm.js", "video-engine.html", "video-engine.js"]) {
+  for (const file of ["ink-anchors.js", "camera-layout.js", "video-controls.js", "video.html", "video.css", "video.js", "video-disk.js", "video-media.js", "video-webm.js", "video-engine.html", "video-engine.js"]) {
     assert(relativeFileSet.has(file), "Missing extension resource " + file);
   }
   const [backgroundSource, contentSource] = await Promise.all([
@@ -189,7 +189,7 @@ async function verifyExtensionDirectory(packageDirectory, requestedDirectory) {
     readFile(join(packageDirectory, "content.js"), "utf8"),
   ]);
   assert(
-    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "video-controls.js", "content.js"]'),
+    backgroundSource.includes('files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "camera-layout.js", "video-controls.js", "content.js"]'),
     "Packaged background.js must inject compatibility helpers before content.js.",
   );
   assert(

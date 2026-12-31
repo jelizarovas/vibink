@@ -25,11 +25,75 @@
     controls.append(gallery);
     const camera = document.createElement("img");
     camera.alt = "Live camera preview";
+    camera.draggable = false;
+    camera.title = "Drag to move · [ smaller · ] larger · 0 reset";
+    camera.setAttribute("aria-keyshortcuts", "[ ] 0");
     camera.className = "vb-camera-preview";
     camera.hidden = true;
     toolbar.getRootNode().append(camera);
     const button = name => bar.querySelector('[data-video="' + name + '"]');
     const chosen = { mic: false, cam: false };
+    const { box, layout } = globalThis.__VIBINK_CAMERA__;
+    let position = layout(), drag = null, pending = null, sending = false;
+    function place() {
+      const { left, top, diameter } = box(position, innerWidth, innerHeight);
+      Object.assign(camera.style, { left: left + "px", top: top + "px", width: diameter + "px" });
+    }
+    // Paint locally immediately. Keep at most one message in flight, always
+    // forwarding the latest position even if pointerup lands between frames.
+    async function move(next) {
+      position = pending = layout(next);
+      place();
+      if (sending) return;
+      sending = true;
+      try {
+        while (pending) {
+          const value = pending;
+          pending = null;
+          const result = await command("layout", value);
+          if (!result?.ok && !pending && !camera.hidden) {
+            showToast("Could not update the recorded camera position.");
+          }
+        }
+      } finally { sending = false; }
+    }
+    function release() {
+      const current = drag;
+      drag = null;
+      if (current && camera.hasPointerCapture(current.id)) camera.releasePointerCapture(current.id);
+    }
+    camera.addEventListener("pointerdown", event => {
+      if (!event.isTrusted || drag || event.button !== 0 || !state.enabled) return;
+      event.preventDefault();
+      event.stopPropagation();
+      camera.setPointerCapture(event.pointerId);
+      const { travelX, travelY } = box(position, innerWidth, innerHeight);
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, position, travelX, travelY };
+    });
+    function dragTo(event) {
+      if (!event.isTrusted || drag?.id !== event.pointerId) return;
+      event.stopPropagation();
+      void move({
+        x: drag.position.x + (event.clientX - drag.x) / Math.max(1, drag.travelX),
+        y: drag.position.y + (event.clientY - drag.y) / Math.max(1, drag.travelY),
+        size: position.size,
+      });
+      if (event.type === "pointerup") release();
+    }
+    camera.addEventListener("pointermove", dragTo);
+    camera.addEventListener("pointerup", dragTo);
+    camera.addEventListener("click", event => event.stopPropagation());
+    for (const type of ["lostpointercapture", "pointercancel"]) {
+      camera.addEventListener(type, event => { if (event.pointerId === drag?.id) release(); });
+    }
+    window.addEventListener("blur", release);
+    function shortcut(event) {
+      if (camera.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+      if (!["[", "]", "0"].includes(event.key)) return false;
+      release();
+      void move(event.key === "0" ? layout() : { ...position, size: position.size + (event.key === "]" ? 5 : -5) });
+      return true;
+    }
     let timer, revision = 0, phase = "Closed", warning = "";
     const menu = bar.querySelector(".vb-devices");
     function settings(open) {
@@ -51,7 +115,11 @@
         button("settings").focus();
       }
     });
-    window.addEventListener("resize", () => settings(false));
+    window.addEventListener("resize", () => {
+      settings(false);
+      release();
+      if (!camera.hidden) place();
+    });
     function render(result) {
       phase = result.phase;
       const live = phase === "Recording" || phase === "Paused";
@@ -71,9 +139,15 @@
         el.dataset.value = enabled ? "On" : "Off";
       }
       if (live && result.cam && result.frame) {
+        if (camera.hidden) {
+          position = layout(result.layout);
+          place();
+        }
         camera.src = result.frame;
         camera.hidden = false;
       } else if (!live || !result.cam) {
+        release();
+        pending = null;
         camera.hidden = true;
         camera.removeAttribute("src");
       }
@@ -87,7 +161,7 @@
       chosen.mic = chosen.cam = false;
       render({ phase: "Closed" });
     }
-    const command = action => send({ type: "VIBINK_VIDEO", action, ...chosen,
+    const command = (action, layout) => send({ type: "VIBINK_VIDEO", action, layout, ...chosen,
       pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch });
     async function request(action = "status") {
       clearTimeout(timer);
@@ -136,7 +210,7 @@
       }
       return request();
     }
-    return { refresh, hide, done };
+    return { refresh, hide, done, shortcut, dragging: id => drag?.id === id };
   }
   globalThis.__VIBINK_VIDEO__ = { create };
 })();
