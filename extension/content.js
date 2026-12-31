@@ -3794,7 +3794,12 @@
     cancelCssDraft();
     if (preserveInk) state.annotations = anchors.project(state.annotations);
     else {
-      state.annotations = preserveArrows ? anchors.project(state.annotations.filter(item => item.type === "arrow")) : [];
+      if (preserveArrows) {
+        // Only same-page viewport changes may retain component pins.
+        state.annotations = anchors.project(state.annotations.filter(item => item.type === "arrow"));
+      } else {
+        state.annotations = [];
+      }
       state.history = [];
       state.redo = [];
     }
