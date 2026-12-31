@@ -2362,7 +2362,7 @@
       const tap = points.every(point => pixelDistance(points[0], point) <= INK_CLICK_SLOP_PX);
       if (straight) delete annotation.straight;
       if (straight && tap) {
-        const prior = state.annotations.at(-1);
+        const prior = state.annotations[state.annotations.length - 1];
         if (!lineStartId || prior?.id !== lineStartId || prior.type !== annotation.type || !anchors.visible(prior)) {
           render();
           return;
@@ -2370,7 +2370,7 @@
         // A click followed by Shift-click is one line, including for Undo.
         // Subsequent Shift-clicks add individually undoable segments.
         replaceDot = prior.points.length === 1;
-        annotation.points = [prior.points.at(-1), points[0]];
+        annotation.points = [prior.points[prior.points.length - 1], points[0]];
       } else if (tap) {
         annotation.points = [points[0]];
       }
@@ -4486,7 +4486,8 @@
     if (event.key === "Shift") {
       shiftSelectionActive = !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event);
       if (shiftSelectionActive && isInkTool(state.draft?.type) && !state.draft.straight) {
-        straightStroke(state.draft, state.draft.points.at(-1));
+        const { points } = state.draft;
+        straightStroke(state.draft, points[points.length - 1]);
         queueStrokeRender();
       }
       syncCanvasHitTesting();
