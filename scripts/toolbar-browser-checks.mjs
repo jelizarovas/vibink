@@ -225,10 +225,10 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
   report.checks.push("Select uses a pointing hand. Ordinary page elements have no annotation highlight and remain selectable.");
   report.checks.push("Logo drags immediately with no ring and no accidental feedback opening; click/Enter still opens actual feedback. Select taps never flash a ring; deliberate holds reveal it after 180ms. Badges remain aligned. Errors consent and cancellation remain unchanged.");
   assert.equal(await toolbar(function () { return Boolean(this.querySelector("[data-tool='handwriting']")); }), false);
-  await page.keyboard.press("w");
-  await eventually(snapshot, s => s.browser.tool === "highlighter", "W activates highlighter");
-  await page.keyboard.press("q");
-  await eventually(snapshot, s => s.browser.tool === "pen", "Q activates pen");
+  await page.keyboard.press("s");
+  await eventually(snapshot, s => s.browser.tool === "highlighter", "S activates highlighter");
+  await page.keyboard.press("a");
+  await eventually(snapshot, s => s.browser.tool === "pen", "A activates pen");
   await clickShadow(page, cdp, "data-action", "color");
   await clickShadow(page, cdp, "data-annotation-color", "#38bdf8");
   await page.keyboard.press("Escape");

@@ -60,8 +60,17 @@ try {
   };
   const ink = () => inspect(".vb-canvas", "ink");
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  await page.keyboard.press("q");
-  await page.keyboard.press("q");
+  for (const [key, tool] of Object.entries({
+    a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
+    z: "arrow", x: "rectangle", c: "hand", v: "select",
+  })) {
+    const selector = '[data-tool="' + tool + '"]';
+    assert.equal(await inspect(selector, "aria-keyshortcuts"), key.toUpperCase());
+    await page.keyboard.press(key);
+    assert.equal(await inspect(selector, "aria-pressed"), "true", key + " selects " + tool);
+  }
+  await page.keyboard.press("a");
+  await page.keyboard.press("a");
   assert.equal(await inspect('[data-tool="pen"]', "aria-expanded"), "true");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("=");
@@ -75,18 +84,18 @@ try {
   await page.evaluate(() => scrollTo(0,50));
   await wait(150);
   assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.press("e");
+  await page.keyboard.press("d");
   await page.mouse.click(350,210);
   assert.deepEqual(await ink(), [0,0,0]);
   await page.keyboard.press("Control+z");
   assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.down("e");
+  await page.keyboard.down("d");
   await wait(150);
   assert.equal(await inspect("[data-tool=eraser] .vb-eraser-slot","data-holding"), "true");
-  await page.keyboard.up("e");
+  await page.keyboard.up("d");
   await wait(450);
   assert.deepEqual(await ink(), [0,0,255]);
-  await page.keyboard.down("e"); await wait(610); await page.keyboard.up("e");
+  await page.keyboard.down("d"); await wait(610); await page.keyboard.up("d");
   assert.deepEqual(await ink(), [0,0,0]);
   await page.evaluate(() => scrollTo(0,0));
   await wait(150);

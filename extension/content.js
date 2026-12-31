@@ -20,33 +20,23 @@
   });
 
   const TOOL_META = {
-    hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "I" },
-    select: { label: "Select component, area or annotation", shortLabel: "Select", icon: "select", shortcut: "O" },
-    pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "Q" },
-    highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "W" },
-    arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "Y" },
-    rectangle: { label: "Draw shape; click again for shape options", shortLabel: "Shape", icon: "rectangle", shortcut: "U" },
-    ellipse: { label: "Draw circle or ellipse", shortLabel: "Circle", icon: "ellipse", shortcut: "Shift+O" },
-    text: { label: "Add text note", shortLabel: "Text", icon: "text", shortcut: "T" },
-    ruler: { label: "Measure CSS-pixel distance", shortLabel: "Ruler", icon: "ruler", shortcut: "R" },
-    eraser: { label: "Erase my annotations", shortLabel: "Eraser", icon: "eraser", shortcut: "E" },
+    hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "C" },
+    select: { label: "Select component, area or annotation", shortLabel: "Select", icon: "select", shortcut: "V" },
+    pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "A" },
+    highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "S" },
+    arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "Z" },
+    rectangle: { label: "Draw shape; click again for shape options", shortLabel: "Shape", icon: "rectangle", shortcut: "X" },
+    ellipse: { label: "Draw circle or ellipse", shortLabel: "Circle", icon: "ellipse", shortcut: "Shift+X" },
+    text: { label: "Add text note", shortLabel: "Text", icon: "text", shortcut: "G" },
+    ruler: { label: "Measure CSS-pixel distance", shortLabel: "Ruler", icon: "ruler", shortcut: "F" },
+    eraser: { label: "Erase my annotations", shortLabel: "Eraser", icon: "eraser", shortcut: "D" },
   };
-  const TOOL_SHORTCUTS = {
-    h: "hand",
-    v: "select",
-    q: "pen",
-    w: "highlighter",
-    y: "arrow",
-    u: "rectangle",
-    p: "pen",
-    a: "arrow",
-    s: "rectangle",
-    i: "hand",
-    o: "select",
-    t: "text",
-    r: "ruler",
-    e: "eraser",
-  };
+  // Keep actual bindings, visible hints and accessible shortcuts in sync.
+  const TOOL_SHORTCUTS = new Map([
+    ["q", "pen"], ["e", "eraser"], ["p", "pen"], ["shift+p", "highlighter"],
+    ["h", "hand"], ["r", "ruler"], ["t", "text"], ["shift+o", "ellipse"],
+    ...Object.entries(TOOL_META).map(([tool, meta]) => [meta.shortcut.toLowerCase(), tool]),
+  ]);
   const MAX_ANNOTATIONS = 200;
   const MAX_POINTS = 400;
   const MAX_DIAGNOSTICS = 30;
@@ -815,7 +805,7 @@
       label: meta.shortLabel,
     })).join(""),
     `<button type='button' class='vb-action' data-action='color' aria-label='Choose my annotation color' aria-controls='${colorPanelId}' aria-expanded='false' title='Choose my annotation color'><span class='vb-color-swatch' aria-hidden='true'></span><span class='vb-control-label'>Color</span></button>`,
-    labeledControl({ className: "vb-tool", attributes: "data-tool='eraser' title='Eraser (E): hold or click again when selected to clear all annotations' aria-label='Eraser: hold or click again when selected to clear all annotations' aria-pressed='false'", icon: "eraser", label: "Eraser" }),
+    labeledControl({ className: "vb-tool", attributes: `data-tool='eraser' title='Eraser (${TOOL_META.eraser.shortcut}): hold or click again when selected to clear all annotations' aria-label='Eraser: hold or click again when selected to clear all annotations' aria-pressed='false'`, icon: "eraser", label: "Eraser" }),
     "</div>",
     "<div class='vb-action-grid vb-walkthrough-controls'>",
     labeledControl({ className: "vb-action", attributes: "data-action='undo' title='Undo my last annotation (Ctrl+Z)' aria-label='Undo my last annotation'", icon: "undo", label: "Undo" }),
@@ -3358,10 +3348,10 @@
     eraserMeterAnimation?.cancel(); eraserMeterAnimation = null;
     eraserMeter.style.strokeDashoffset = "1"; eraserSlot.dataset.holding = "false";
   }
-  let holdingKey = false;
+  let holdingKey = null;
   function cancelEraserHold(event) {
     if (holdingKey && event?.type?.startsWith("pointer")) return;
-    holdingKey = false;
+    holdingKey = null;
     eraserLabel.dataset.holding = "false";
     clearTimeout(eraserHoldTimer); eraserHoldTimer = null;
     if (!eraserMeterAnimation) return;
@@ -3372,21 +3362,21 @@
     eraserMeterAnimation = drain;
     drain.onfinish = () => { if (eraserMeterAnimation === drain) resetEraserMeter(); };
   }
-  function beginEraserHold(keyboard) {
+  function beginEraserHold(key = null) {
     cancelEraserHold(); resetEraserMeter(); eraserHoldConsumed = false;
-    holdingKey = keyboard;
+    holdingKey = key;
     eraserSlot.dataset.holding = "true";
     eraserLabel.dataset.holding = "true";
     eraserMeterAnimation = eraserMeter.animate([{strokeDashoffset:"1"},{strokeDashoffset:"0"}], {duration:ERASER_HOLD_MS,easing:"linear",fill:"forwards"});
     eraserHoldTimer = setTimeout(() => {
       eraserHoldTimer = null; resetEraserMeter();
       if (!state.enabled) return;
-      eraserHoldConsumed = !keyboard;
+      eraserHoldConsumed = !key;
       selectOverlayTool("eraser"); clearAnnotations();
     }, ERASER_HOLD_MS);
   }
   eraserButton.addEventListener("pointerdown", event => {
-    if (event.isTrusted && event.button === 0 && state.enabled) beginEraserHold(false);
+    if (event.isTrusted && event.button === 0 && state.enabled) beginEraserHold();
   });
   eraserButton.addEventListener("pointerleave", cancelEraserHold);
   eraserButton.addEventListener("keydown", event => {
@@ -4309,14 +4299,14 @@
   window.addEventListener("popstate", handleNavigationChange, { passive: true });
   window.addEventListener("keyup", event => {
     if (!event.isTrusted) return;
-    if (holdingKey && event.key.toLowerCase() === "e") cancelEraserHold();
+    if (holdingKey && event.key.toLowerCase() === holdingKey) cancelEraserHold();
     if (event.key !== "Shift") return;
     shiftSelectionActive = false; syncCanvasHitTesting();
   }, true);
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || !state.enabled) return;
     if (event.isComposing) return;
-    if (holdingKey && event.key.toLowerCase() !== "e") cancelEraserHold();
+    if (holdingKey && event.key.toLowerCase() !== holdingKey) cancelEraserHold();
     if (event.key === "Escape" && copyPreview?.isOpen()) {
       event.preventDefault(); event.stopImmediatePropagation(); copyPreview.reset({notify:true}); return;
     }
@@ -4386,7 +4376,7 @@
       }
     }
     const key = event.key.toLowerCase();
-    const tool = event.shiftKey ? ({ p: "highlighter", o: "ellipse" })[key] : TOOL_SHORTCUTS[key];
+    const tool = TOOL_SHORTCUTS.get(event.shiftKey ? "shift+" + key : key);
     if (!tool || state.draft) return;
     event.preventDefault(); event.stopImmediatePropagation();
     if (event.repeat) return;
@@ -4396,7 +4386,7 @@
       return;
     }
     selectOverlayTool(tool);
-    if (tool === "eraser") beginEraserHold(true);
+    if (tool === "eraser") beginEraserHold(key);
   }, true);
 
   copyPreview = globalThis.__VIBINK_COPY__?.create({ shadow, redact, uuid:randomUuid, showToast,

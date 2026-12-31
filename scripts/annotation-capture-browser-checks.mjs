@@ -12,7 +12,7 @@ export async function runAnnotationCaptureChecks({ page, cdp, tool, snapshot, cl
     const y=130+index*80;
     await clickShadow(page,cdp,"data-tool","hand");
     const shape=["rectangle","rounded","circle"].includes(type);
-    if(type==="ellipse") await page.keyboard.press("Shift+o");
+    if(type==="ellipse") await page.keyboard.press("Shift+x");
     else await clickShadow(page,cdp,"data-tool",shape?"rectangle":type);
     if(shape) {
       await clickShadow(page,cdp,"data-tool","rectangle");

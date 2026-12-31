@@ -33,13 +33,14 @@ The extension uses Chrome's temporary `activeTab` grant to inject Vibink only af
 
 Choose **Video** on the toolbar or **Settings → Screen recorder & saved videos** in the popup. Enable Mic or Camera if wanted, then choose a tab, window or screen. The recorder saves one WebM locally and runs until you stop it or capture is interrupted. Download from the same window for review with Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
 
-Your marks follow the page or nested scrolling component. Zoom, navigation and closing the overlay clear the current drawing. Use the top keyboard row outside text fields.
+Your marks follow the page or nested scrolling component. Zoom, navigation and closing the overlay clear the current drawing. Use these two keyboard rows outside text fields.
 
-| Q | W | E | R | T | Y | U | I | O |
-|---|---|---|---|---|---|---|---|---|
-| Pen | Highlight | Erase | Ruler | Text | Arrow | Shape | Interact | Select |
+| Row | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Home | **A** Pen | **S** Highlight | **D** Eraser | **F** Ruler | **G** Text |
+| Lower | **Z** Arrow | **X** Shape | **C** Interact | **V** Select | |
 
-Tap the active drawing shortcut again for colors. Use arrows to cycle the palette and + or − to change pen, highlighter or arrow width. Hold E for half a second to clear your marks. Release early to cancel. Ctrl+Z restores an eraser stroke or a full clear. Shift+O draws an ellipse. Older P, Shift+P, H, V, A and S bindings still work.
+Tap the active drawing shortcut again for colors. Use arrows to cycle the palette and + or − to change pen, highlighter or arrow width. Hold D for half a second to clear your marks. Release early to cancel. Ctrl+Z restores an eraser stroke or a full clear. Shift+X draws an ellipse. Q and E still work for pen and eraser.
 
 ## Local architecture
 
