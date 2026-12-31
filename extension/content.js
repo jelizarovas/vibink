@@ -585,9 +585,8 @@
     ".vb-dot{position:absolute;right:calc(50% - 16px);top:calc(50% - 16px);width:6px;height:6px;border-radius:99px;background:#52525b;box-shadow:0 0 0 2px rgba(82,82,91,.2)}",
     ".vb-dot[data-connected='true']{background:#34d399;box-shadow:0 0 0 2px rgba(52,211,153,.16)}",
     ".vb-input-mode{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}",
-    ".vb-pen-cursor{position:fixed;z-index:3;display:block;width:12px;height:12px;border:2px solid #a1a1aa;border-radius:99px;background:transparent;transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity .08s}",
+    ".vb-pen-cursor{position:fixed;left:0;top:0;z-index:3;width:var(--tip-size);height:var(--tip-size);border-radius:50%;box-shadow:0 0 0 1px #ffffffde,0 0 0 2px #11182780;pointer-events:none;opacity:0}",
     ".vb-pen-cursor[data-open='true']{opacity:1}",
-    ".vb-pen-cursor .vb-icon{display:none}",
     ".vb-tool-grid,.vb-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0}",
     ".vb-tool-grid>.vb-tool:last-child:nth-child(odd),.vb-action-grid:not(.vb-walkthrough-controls)>.vb-action:last-child:nth-child(odd){grid-column:1/-1}",
     ".vb-action-grid{border-top:1px solid #34343a}",
@@ -788,7 +787,6 @@
   const penCursor = document.createElement("div");
   penCursor.className = "vb-pen-cursor";
   penCursor.dataset.open = "false";
-  penCursor.innerHTML = iconSvg("pen");
   penCursor.setAttribute("aria-hidden", "true");
   shadow.append(penCursor);
 
@@ -1118,6 +1116,7 @@
   let stylusEnabled = false;
   let stylusManualOverride = false;
   let stylusDrawing = false;
+  let penPreviewTool = null;
   let lastPenActivity = Number.NEGATIVE_INFINITY;
   let penCompatibilityTimer = null;
   let strokeRenderFrame = null;
@@ -1426,13 +1425,34 @@
     return true;
   }
 
+  function movePenCursor(event) {
+    penCursor.style.transform = `translate3d(${event.clientX}px,${event.clientY}px,0) translate(-50%,-50%)`;
+  }
+
+  function updatePenTip(tool) {
+    const hasInk = coloredTool(tool) !== null;
+    penPreviewTool = tool;
+    penCursor.style.setProperty("--tip-size", `${hasInk ? toolWidths[tool] ?? 3 : 12}px`);
+    penCursor.style.backgroundColor = hasInk ? colorForTool(tool) : "transparent";
+  }
+
+  function leavePenSurface() {
+    if (!penPreviewTool) return;
+    penPreviewTool = null;
+    penCursor.dataset.open = "false";
+    syncCanvasHitTesting();
+  }
+
   function syncCanvasHitTesting() {
     const mouseWantsInk = state.enabled && state.tool !== "hand" && lastPointerType === "mouse" && !withinPenCompatibilityWindow();
     const penTipDown = state.enabled && (stylusDrawing || (lastPointerType === "pen" && drawingPointerId !== null));
-    const captureInk = mouseWantsInk || penTipDown;
+    // Keep the canvas under the pen between strokes, even when the pen is
+    // stationary. A timer would expose the page's :hover and native tooltips.
+    const capturePen = state.enabled && (penPreviewTool !== null || penTipDown);
+    const captureInk = mouseWantsInk || capturePen;
     canvas.style.pointerEvents = captureInk ? "auto" : "none";
     canvas.style.cursor = captureInk
-      ? (penTipDown ? "none" : state.tool === "select" || shiftSelectionActive ? "pointer" : "default")
+      ? (capturePen ? "none" : state.tool === "select" || shiftSelectionActive ? "pointer" : "default")
       : "default";
     if (!state.enabled || (state.tool !== "select" && !shiftSelectionActive)) clearSelectionHover();
   }
@@ -1474,6 +1494,11 @@
     });
     const stylusButton = selectPanel.querySelector("[data-action='stylus']");
     if (stylusButton) stylusButton.setAttribute("aria-pressed", String(stylusEnabled));
+    if (penPreviewTool) {
+      const tool = resolvePointerTool({ pointerType: "pen" });
+      if (tool === "hand") leavePenSurface();
+      else updatePenTip(tool);
+    }
     syncCanvasHitTesting();
     if (!temporarySelectTool && !temporaryEraserTool) {
       updateInputMode(state.tool === "hand" ? "PAGE" : "PEN / MOUSE");
@@ -1488,33 +1513,33 @@
     if (event.pointerType === "touch") {
       if (stylusDrawing) return;
       lastPointerType = "touch";
+      leavePenSurface();
       syncCanvasHitTesting();
       updateInputMode("TOUCH · PAGE");
-      penCursor.dataset.open = "false";
       return;
     }
-    if (isCompatibilityMouse(event)) {
-      penCursor.dataset.open = "false";
-      syncCanvasHitTesting();
-      return;
-    }
+    if (isCompatibilityMouse(event)) return;
     lastPointerType = event.pointerType;
-    syncCanvasHitTesting();
     if (event.pointerType === "pen") {
       registerStylusFromEvent(event);
       const penTool = resolvePointerTool(event) || stylusTool;
       updateInputMode(`PEN · ${String(penTool).toUpperCase()}`);
-      if (penTool !== "hand") {
-        penCursor.style.left = `${event.clientX}px`;
-        penCursor.style.top = `${event.clientY}px`;
+      if (penTool === "hand") {
+        leavePenSurface();
+        syncCanvasHitTesting();
+        return;
+      }
+      movePenCursor(event);
+      if (penPreviewTool !== penTool) {
+        updatePenTip(penTool);
         penCursor.dataset.open = "true";
-      } else {
-        penCursor.dataset.open = "false";
+        syncCanvasHitTesting();
       }
       return;
     }
+    leavePenSurface();
+    syncCanvasHitTesting();
     updateInputMode(state.tool === "hand" ? "MOUSE · PAGE" : "MOUSE · INK");
-    penCursor.dataset.open = "false";
   }
 
   function resizeCanvas() {
@@ -2959,20 +2984,21 @@
     if (!event.isTrusted) return;
     shiftSelectionActive = Boolean(event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event));
     if (drawingPointerId === null) previewSelection(event);
-    if (drawingPointerId !== event.pointerId && eventFromOverlayChrome(event)) return;
+    if (drawingPointerId !== event.pointerId && eventFromOverlayChrome(event)) {
+      // Inside the same closed shadow root the window may see no pointerout.
+      if (event.pointerType === "pen") leavePenSurface();
+      return;
+    }
     // The active pointer is already captured. Avoid hit testing and layout
     // changes for every high-frequency hardware sample.
     if (drawingPointerId !== event.pointerId || !state.draft?.points) updatePointerAffordance(event);
-    else if (event.pointerType === "pen") {
-      penCursor.style.left = event.clientX + "px";
-      penCursor.style.top = event.clientY + "px";
-    }
+    else if (event.pointerType === "pen") movePenCursor(event);
     if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
     }
     if (isCompatibilityMouse(event) && drawingPointerId !== event.pointerId) return;
-    if (event.pointerType === "pen") registerStylusFromEvent(event);
+    if (event.pointerType === "pen" && penPreviewTool) event.stopImmediatePropagation();
     if (event.pointerType === "pen" && drawingPointerId === event.pointerId && !state.draft?.shiftSelect) {
       if ((temporarySelectTool || temporaryEraserTool) && !penTipIsDown(event)) {
         const draft = state.draft;
@@ -3216,18 +3242,33 @@
   canvas.addEventListener("lostpointercapture", interruptActiveStroke);
   window.addEventListener("lostpointercapture", interruptActiveStroke, true);
   window.addEventListener("pointerover", (event) => {
-    if (!event.isTrusted || event.pointerType !== "pen") return;
-    updatePointerAffordance(event);
-  }, true);
-  window.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "pen") markPenActivity();
-    if (event.pointerType === "pen" && drawingPointerId === null) {
-      penCursor.dataset.open = "false";
-      if (temporarySelectPointerId === event.pointerId || temporaryEraserPointerId === event.pointerId) {
-        forceRestoreTemporaryPenModes();
-      }
+    if (!state.enabled || !event.isTrusted || event.pointerType !== "pen") return;
+    if (eventFromOverlayChrome(event)) {
+      leavePenSurface();
+      return;
     }
+    updatePointerAffordance(event);
+    if (penPreviewTool) event.stopImmediatePropagation();
   }, true);
+  // The first boundary event can already target a page element. Suppress its
+  // enter and compatibility mouse events while the canvas takes over.
+  for (const name of ["pointerenter", "mouseover", "mouseenter", "mousemove"]) {
+    window.addEventListener(name, event => {
+      if (!penPreviewTool || !event.isTrusted || (event.pointerType && event.pointerType !== "pen")) return;
+      if (!eventFromOverlayChrome(event)) event.stopImmediatePropagation();
+    }, true);
+  }
+  function endPenProximity(event) {
+    if (!event.isTrusted || event.pointerType !== "pen" || event.relatedTarget) return;
+    leavePenSurface();
+    if (drawingPointerId === null && (temporarySelectPointerId === event.pointerId || temporaryEraserPointerId === event.pointerId)) {
+      forceRestoreTemporaryPenModes();
+    }
+  }
+  window.addEventListener("pointerout", endPenProximity, true);
+  window.addEventListener("pointercancel", endPenProximity, true);
+  window.addEventListener("blur", leavePenSurface);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leavePenSurface(); });
   window.addEventListener("contextmenu", (event) => {
     if (!event.isTrusted) return;
     if (withinPenCompatibilityWindow() && event.pointerType !== "mouse") {
@@ -3446,6 +3487,7 @@
   }));
   function syncAnnotationColor() {
     state.color = toolColors[colorTool];
+    if (penPreviewTool) updatePenTip(penPreviewTool);
     colorInput.value = state.color;
     colorButton.querySelector(".vb-color-swatch").style.background = state.color;
     const label = `${TOOL_META[colorTool].shortLabel} color`;
@@ -4143,6 +4185,7 @@
       showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Toolbar open. Reconnecting to your agent.");
     } else {
       cancelEraserHold(); resetEraserMeter();
+      leavePenSurface();
       videoControls.hide();
       walkthrough?.stop();
       clearTimeout(feedbackPollTimer);
