@@ -827,7 +827,7 @@ async function toggleTab(tab = null, restoreOwner = null) {
   } catch {
     await chrome.scripting.executeScript({
       target: { tabId: target.id },
-      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "content.js"],
+      files: ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "video-controls.js", "content.js"],
     });
     response = await chrome.tabs.sendMessage(target.id, message);
   }
@@ -931,8 +931,37 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "complete") void runNavigationTransition(() => restoreActivePageAfterNavigation(tabId)).catch(() => undefined);
 });
 
+// The recorder owns its media, independently of worker suspension and pairing.
+// Only relay commands for the originating tab, never a stream or a file.
+const videoQueue = createSerialQueue();
+async function videoCommand(message, sender) {
+  const fromPopup = sender.url === chrome.runtime.getURL("popup.html") && message.action === "open";
+  if (!fromPopup && (sender.frameId !== 0 || !["open","status","pause","stop","mic","cam"].includes(message.action))) {
+    throw new Error("Use the active Vibink toolbar.");
+  }
+  const tabId = fromPopup ? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id
+    : (await assertActivePage(sender, message.pageInstanceId, message.activationEpoch)).tabId;
+  const url = chrome.runtime.getURL("video.html") + "#" + tabId;
+  if (message.action === "open") {
+    const windows = await chrome.runtime.getContexts({ contextTypes: ["TAB"] });
+    const existing = windows.find(c => c.documentUrl?.split("#")[0] === chrome.runtime.getURL("video.html"));
+    if (existing) {
+      await chrome.windows.update(existing.windowId, { focused: true });
+      await chrome.tabs.update(existing.tabId, { active: true });
+    } else {
+      await chrome.windows.create({ url, type: "popup", width: 440, height: 690, focused: true });
+    }
+    return { ok: true };
+  }
+  return chrome.runtime.sendMessage({ type: "VIBINK_VIDEO_CONTROL", action: message.action, tabId })
+    .catch(() => ({ ok: true, phase: "Closed" }));
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message?.type) {
+    case "VIBINK_VIDEO":
+      return respondAsync(sendResponse, message.action === "open"
+        ? videoQueue(() => videoCommand(message, sender)) : videoCommand(message, sender));
     case "VIBINK_GET_VIEWPORT":
     case "VIBINK_SET_VIEWPORT":
       return respondAsync(sendResponse,(async()=>{

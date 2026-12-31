@@ -4,6 +4,11 @@ const settingsButton = document.querySelector("#toggle-settings");
 const settingsPanel = document.querySelector("#settings-panel");
 const recordingShortcut = document.querySelector("#recording-shortcut");
 const settingsStatus = document.querySelector("#settings-status");
+document.querySelector("#open-video")?.addEventListener("click", async event => {
+  if (!event.isTrusted) return;
+  const response = await chrome.runtime.sendMessage({ type: "VIBINK_VIDEO", action: "open" });
+  if (!response?.ok) settingsStatus.textContent = "Could not open the recorder.";
+});
 const shortcutPreference = "vibink.recordingShortcut";
 settingsButton.addEventListener("click", () => {
   settingsPanel.hidden = !settingsPanel.hidden;

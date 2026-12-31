@@ -166,7 +166,7 @@
       handleCommand,
       toggleRecording,
       start: startSharing,
-      invalidate() { if (recording || gif) showToast("Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
+      invalidate() { if (!recording && !gif && !startPromise && !busy) return; if (recording || gif) showToast("Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
       stop() { session = null; void cancelRecording(); refresh(); },
     };
   }

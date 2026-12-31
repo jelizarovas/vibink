@@ -185,6 +185,9 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
   assert.ok(panelGeometry.colorWidth>120);for(const b of panelGeometry.buttons){assert.equal(b.radius,"0px");assert.ok(b.height>=48);}
   await page.screenshot({path:join(artifacts,"css-panel.png")});
   await clickShadow(page,cdp,"data-css-action","cancel");
+  // A tap on selected text now requests copy options. Isolate the visual
+  // suggestion hold test with a non-text component of the same dimensions.
+  await page.locator("#smoke-target").evaluate(node => { node.textContent = ""; });
   await clickShadow(page,cdp,"data-action","suggest");
   assert.equal(await toolbar(function(){return this.getRootNode().querySelector('.vb-feedback-panel').hidden;}),true,"Suggest tap does not open a panel");
   const suggestAt=await inspect("data-action","suggest",function(){const r=this.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};});
@@ -196,6 +199,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
   assert.equal(await toolbar(function(){return this.getRootNode().querySelector('.vb-feedback-panel').hidden;}),true);
   await page.keyboard.press("Escape");
   await eventually(snapshot,s=>!s.browser.target,"Escape clears selected component");
+  await page.locator("#smoke-target").evaluate(node => { node.textContent = "Fixture component"; });
   assert.equal((await snapshot()).browser.tool,"select","first Escape preserves tool");
   await page.keyboard.press("Escape");await eventually(snapshot,s=>s.browser.tool==="interact","second Escape exits tool");
   await clickShadow(page,cdp,"data-tool","select");await clickShadow(page,cdp,"data-tool","select");
@@ -221,8 +225,10 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
   report.checks.push("Select uses a pointing hand. Ordinary page elements have no annotation highlight and remain selectable.");
   report.checks.push("Logo drags immediately with no ring and no accidental feedback opening; click/Enter still opens actual feedback. Select taps never flash a ring; deliberate holds reveal it after 180ms. Badges remain aligned. Errors consent and cancellation remain unchanged.");
   assert.equal(await toolbar(function () { return Boolean(this.querySelector("[data-tool='handwriting']")); }), false);
-  await page.keyboard.press("w");
-  assert.notEqual((await snapshot()).browser.tool, "handwriting");
+  await page.keyboard.press("s");
+  await eventually(snapshot, s => s.browser.tool === "highlighter", "S activates highlighter");
+  await page.keyboard.press("a");
+  await eventually(snapshot, s => s.browser.tool === "pen", "A activates pen");
   await clickShadow(page, cdp, "data-action", "color");
   await clickShadow(page, cdp, "data-annotation-color", "#38bdf8");
   await page.keyboard.press("Escape");

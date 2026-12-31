@@ -99,7 +99,7 @@ Vibink keeps sanitized route, viewport, component/area selection, an `editFocus`
 ### Input and draft controls
 
 - Finger input reaches the page except while the pen tip is down. After a pen is detected, the stylus keeps its own tool so Interact can stay on mouse; click Select again (or hold it) and use **Separate pen tool** to turn that split off. Compatibility mouse events that follow a pen are ignored for 900ms.
-- Keyboard: V Select, H Interact, P Pen, Shift+P Highlight, E Eraser, plus A/S/O/T/R for the other tools. Ctrl+Z undoes ink and Ctrl+Shift+Z or Ctrl+Y redoes it, including while Interact is selected, unless a page field is focused.
+- Use A for Pen, S for Highlight, D for Eraser, F for Ruler and G for Text. The lower row has Z for Arrow, X for Shape, C for Interact and V for Select. Shift+X draws an ellipse. Hold D for half a second to clear your marks. Ctrl+Z undoes ink and Ctrl+Shift+Z or Ctrl+Y redoes it, including while Interact is selected, unless a page field is focused.
 - On compatible pens, holding the barrel button temporarily enters Select; a tip tap selects one component and a tip drag creates the marquee. Releasing restores the earlier tool. Mouse context menus are not intercepted.
 - A recognized inverted/eraser end temporarily erases only user Vibink annotations. Use the labelled Eraser tool when hardware/browser eraser signals are unavailable.
 - Ruler uses adaptive CSS-pixel tick spacing (at least 16 px, at most 40 intervals), a readable viewport-clamped label, `rem` from the root font, and `em` from the selected component font when available. In Select or Ruler, click a ruler line or its label, then use Delete/Backspace. Labels support Tab and Enter/Space selection. Measurements are not physical DPI.

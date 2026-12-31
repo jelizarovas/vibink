@@ -30,10 +30,12 @@
         if (!keys || nextKeys.some((key, index) => key !== keys[index])) {
           // Disable caching on exceptionally large viewports instead of allocating unbounded memory.
           if (width * height * ratio * ratio > 16_777_216) { draw(destination); return; }
-          layer.width = Math.max(1, Math.round(width * ratio));
-          layer.height = Math.max(1, Math.round(height * ratio));
+          const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
+          if (layer.width !== w) layer.width = w;
+          if (layer.height !== h) layer.height = h;
           const target = layer.getContext("2d");
           target.setTransform(ratio, 0, 0, ratio, 0, 0);
+          target.clearRect(0, 0, width, height);
           draw(target);
           keys = nextKeys;
         }

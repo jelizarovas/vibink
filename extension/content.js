@@ -15,30 +15,28 @@
   const inkCache = globalThis.__VIBINK_PERFORMANCE__.createInkCache(() => document.createElement("canvas"));
   const SELECTION_COLOR = "#8b5cf6";
   let viewportControls = null;
+  const anchors = globalThis.__VIBINK_ANCHORS__.create({
+    locate: deepestElementFromPoint, start: annotationStart, map: mapAnnotationGeometry, bounds: annotationBounds,
+  });
 
   const TOOL_META = {
-    hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "H" },
+    hand: { label: "Interact with page", shortLabel: "Interact", icon: "hand", shortcut: "C" },
     select: { label: "Select component, area or annotation", shortLabel: "Select", icon: "select", shortcut: "V" },
-    pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "P" },
-    highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "Shift+P" },
-    arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "A" },
-    rectangle: { label: "Draw shape; click again for shape options", shortLabel: "Shape", icon: "rectangle", shortcut: "S" },
-    ellipse: { label: "Draw circle or ellipse", shortLabel: "Circle", icon: "ellipse", shortcut: "O" },
-    text: { label: "Add text note", shortLabel: "Text", icon: "text", shortcut: "T" },
-    ruler: { label: "Measure CSS-pixel distance", shortLabel: "Ruler", icon: "ruler", shortcut: "R" },
-    eraser: { label: "Erase my annotations", shortLabel: "Eraser", icon: "eraser", shortcut: "E" },
+    pen: { label: "Draw freehand", shortLabel: "Pen", icon: "pen", shortcut: "A" },
+    highlighter: { label: "Highlight", shortLabel: "Highlight", icon: "highlighter", shortcut: "S" },
+    arrow: { label: "Draw arrow", shortLabel: "Arrow", icon: "arrow", shortcut: "Z" },
+    rectangle: { label: "Draw shape; click again for shape options", shortLabel: "Shape", icon: "rectangle", shortcut: "X" },
+    ellipse: { label: "Draw circle or ellipse", shortLabel: "Circle", icon: "ellipse", shortcut: "Shift+X" },
+    text: { label: "Add text note", shortLabel: "Text", icon: "text", shortcut: "G" },
+    ruler: { label: "Measure CSS-pixel distance", shortLabel: "Ruler", icon: "ruler", shortcut: "F" },
+    eraser: { label: "Erase my annotations", shortLabel: "Eraser", icon: "eraser", shortcut: "D" },
   };
-  const TOOL_SHORTCUTS = {
-    h: "hand",
-    v: "select",
-    p: "pen",
-    a: "arrow",
-    s: "rectangle",
-    o: "ellipse",
-    t: "text",
-    r: "ruler",
-    e: "eraser",
-  };
+  // Keep actual bindings, visible hints and accessible shortcuts in sync.
+  const TOOL_SHORTCUTS = new Map([
+    ["q", "pen"], ["e", "eraser"], ["p", "pen"], ["shift+p", "highlighter"],
+    ["h", "hand"], ["r", "ruler"], ["t", "text"], ["shift+o", "ellipse"],
+    ...Object.entries(TOOL_META).map(([tool, meta]) => [meta.shortcut.toLowerCase(), tool]),
+  ]);
   const MAX_ANNOTATIONS = 200;
   const MAX_POINTS = 400;
   const MAX_DIAGNOSTICS = 30;
@@ -477,12 +475,13 @@
   }
 
   function appendStrokePoints(existing, incoming) {
-    const next = Array.isArray(existing) ? existing.slice() : [];
+    const next = existing || [];
     for (const point of incoming) {
       const previous = next[next.length - 1];
       if (!previous || pixelDistance(previous, point) >= MIN_POINT_DISTANCE_PX) next.push(point);
     }
-    return downsample(next);
+    // Preserve high-rate pen samples locally. Only the bridge needs the 400-point limit.
+    return next.length > 4096 ? next.filter((_, i) => i % 2 === 0 || i === next.length - 1) : next;
   }
 
   function smoothStrokePoints(points) {
@@ -587,8 +586,11 @@
     ".vb-action-grid{border-top:1px solid #34343a}",
     ".vb-tool,.vb-action{position:relative;display:flex;min-width:0;min-height:48px;flex-direction:column;align-items:center;justify-content:center;padding:4px;border:0;border-radius:0;background:transparent;color:#c5bdcf;cursor:pointer;touch-action:manipulation}",
     ".vb-tool:hover:not(:disabled),.vb-action:hover:not(:disabled){background:#392a49;color:#fff}",
+    ".vb-key{position:absolute;left:5px;top:4px;font:500 10px/1 system-ui;color:inherit;opacity:.8;pointer-events:none}",
+    ".vb-video{flex:none;border-bottom:1px solid #ffffff18}.vb-video button{min-height:34px;cursor:pointer;color:#e4daef;background:transparent;border:0;font:600 11px system-ui;padding:3px}.vb-video button:hover{background:#392a49}.vb-video button:focus-visible{outline:2px solid #c4b5fd;outline-offset:-2px}",
+    ".vb-video>button{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;font-variant-numeric:tabular-nums}.vb-video i{width:8px;height:8px;border-radius:50%;background:#fb7185}.vb-video[data-phase='Recording'] i{box-shadow:0 0 0 3px #fb718533}.vb-video[data-phase='Paused'] i{background:#facc15}.vb-video div:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.vb-video [aria-pressed=true]{color:#71e2ce}.vb-video [aria-pressed=false]{text-decoration:line-through;color:#c0b2cd}.vb-video [data-video=stop]{color:#fda4af}",
     ".vb-tool[data-stylus='true']::after{content:'';position:absolute;right:7px;top:7px;width:5px;height:5px;border-radius:50%;background:#67e8f9}",
-    ".vb-tool[data-tool='select'][data-stylus='true']::after{right:auto;left:7px}",
+    ".vb-tool[data-tool='select'][data-stylus='true']::after{right:auto;left:6px;top:18px}",
     ".vb-tool[aria-pressed='true'],.vb-action[aria-pressed='true']{background:#7135c8;color:#fff}",
     ".vb-icon{display:block;width:16px;height:16px;flex:0 0 16px}",
     ".vb-toolbar .vb-icon{width:24px;height:24px;flex:0 0 24px}",
@@ -683,6 +685,34 @@
   canvas.setAttribute("aria-hidden", "true");
   shadow.append(canvas);
   let context = canvas.getContext("2d");
+  const liveInk = document.createElement("canvas");
+  liveInk.style.cssText = "position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none";
+  shadow.append(liveInk);
+  const liveContext = liveInk.getContext("2d");
+  let liveDirty = false;
+  function paintStroke() {
+    if (liveInk.width !== canvas.width || liveInk.height !== canvas.height) {
+      liveInk.width = canvas.width;
+      liveInk.height = canvas.height;
+      const ratio = Math.min(2, devicePixelRatio || 1);
+      liveContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    const saved = context;
+    context = liveContext;
+    try {
+      if (liveDirty) context.clearRect(...liveDirty);
+      const { points, width } = state.draft;
+      let left = 1, right = 0, top = 1, bottom = 0;
+      for (const p of points) {
+        left = Math.min(left, p.x); right = Math.max(right, p.x);
+        top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
+      }
+      const pad = width + 2;
+      liveDirty = [left * innerWidth - pad, top * innerHeight - pad,
+        (right - left) * innerWidth + 2 * pad, (bottom - top) * innerHeight + 2 * pad];
+      drawAnnotation(state.draft);
+    } finally { context = saved; }
+  }
 
   const outlineLayer = document.createElement("canvas");
   outlineLayer.className = "vb-selection-outline";
@@ -775,7 +805,7 @@
       label: meta.shortLabel,
     })).join(""),
     `<button type='button' class='vb-action' data-action='color' aria-label='Choose my annotation color' aria-controls='${colorPanelId}' aria-expanded='false' title='Choose my annotation color'><span class='vb-color-swatch' aria-hidden='true'></span><span class='vb-control-label'>Color</span></button>`,
-    labeledControl({ className: "vb-tool", attributes: "data-tool='eraser' title='Eraser (E): hold or click again when selected to clear all annotations' aria-label='Eraser: hold or click again when selected to clear all annotations' aria-pressed='false'", icon: "eraser", label: "Eraser" }),
+    labeledControl({ className: "vb-tool", attributes: `data-tool='eraser' title='Eraser (${TOOL_META.eraser.shortcut}): hold or click again when selected to clear all annotations' aria-label='Eraser: hold or click again when selected to clear all annotations' aria-pressed='false'`, icon: "eraser", label: "Eraser" }),
     "</div>",
     "<div class='vb-action-grid vb-walkthrough-controls'>",
     labeledControl({ className: "vb-action", attributes: "data-action='undo' title='Undo my last annotation (Ctrl+Z)' aria-label='Undo my last annotation'", icon: "undo", label: "Undo" }),
@@ -786,6 +816,16 @@
     "</div>",
   ].join("");
   shadow.append(toolbar);
+  const videoControls = globalThis.__VIBINK_VIDEO__.create({ toolbar, state, send, showToast });
+  for (const button of toolbar.querySelectorAll("[data-tool]")) {
+    const key = TOOL_META[button.dataset.tool].shortcut;
+    button.setAttribute("aria-keyshortcuts", key);
+    const hint = document.createElement("span");
+    hint.className = "vb-key";
+    hint.setAttribute("aria-hidden", "true");
+    hint.textContent = key;
+    button.append(hint);
+  }
   const viewportStyle=document.createElement("style");
   viewportStyle.textContent=".vb-viewport-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid #ffffff18}.vb-viewport-controls .vb-action{min-width:0;min-height:48px;padding:4px 0;gap:3px;border-radius:0}.vb-viewport-controls .vb-action[aria-pressed=true]{background:#7133c6;color:white}.vb-viewport-controls .vb-action:focus-visible{outline:2px solid #c4b5fd;outline-offset:-3px}";
   shadow.append(viewportStyle);
@@ -1357,7 +1397,8 @@
     const queuedAt = performance.now();
     strokeRenderFrame = requestAnimationFrame(() => {
       strokeRenderFrame = null;
-      render();
+      if (state.draft?.points) paintStroke();
+      else render();
       localMetrics.record("inputToFrameMs", performance.now() - queuedAt);
     });
   }
@@ -1393,9 +1434,10 @@
       pendingViewportInvalidation = true;
       return;
     }
+    const preserveInk = lastViewportFingerprint.split(":")[0] === next.split(":")[0];
     lastViewportFingerprint = next;
     pendingViewportInvalidation = false;
-    advanceContext({ preserveSelection: true });
+    advanceContext({ preserveSelection: true, preserveInk });
     schedulePublish();
   }
 
@@ -1403,12 +1445,14 @@
     if (drawingPointerId !== null || !pendingViewportInvalidation) return;
     pendingViewportInvalidation = false;
     const next = viewportFingerprint();
+    const preserveInk = lastViewportFingerprint.split(":")[0] === next.split(":")[0];
     lastViewportFingerprint = next;
-    advanceContext({ preserveSelection: true });
+    advanceContext({ preserveSelection: true, preserveInk });
     schedulePublish();
   }
 
   function updateInputMode(label) {
+    if (inputModeCue.textContent === label) return;
     inputModeCue.textContent = label;
     inputModeCue.title = label.toLowerCase();
   }
@@ -1477,8 +1521,9 @@
 
   function pixel(point) {
     return {
-      x: clamp(point?.x) * window.innerWidth,
-      y: clamp(point?.y) * window.innerHeight,
+      // Offscreen coordinates must stay offscreen, not stick to the viewport edge.
+      x: (point?.x ?? 0) * window.innerWidth,
+      y: (point?.y ?? 0) * window.innerHeight,
     };
   }
 
@@ -1513,12 +1558,14 @@
   function annotationHitByEraser(annotation, point, radiusPx = 18) {
     const eraserPoint = pixel(point);
     const annotationRadius = radiusPx + clamp(annotation?.width ?? 3, 1, 32) / 2;
+    if (!anchors.visible(annotation, eraserPoint, annotationRadius)) return false;
     const points = Array.isArray(annotation?.points) ? annotation.points.map(pixel) : [];
     if (points.length === 1) return Math.hypot(eraserPoint.x - points[0].x, eraserPoint.y - points[0].y) <= annotationRadius;
     for (let index = 1; index < points.length; index += 1) {
       if (distanceToSegment(eraserPoint, points[index - 1], points[index]) <= annotationRadius) return true;
     }
 
+    if (points.length) return false;
     const start = pixel(annotationStart(annotation));
     const end = pixel(annotationEnd(annotation));
     if (["arrow", "laser", "ruler"].includes(annotation?.type)) {
@@ -1758,7 +1805,7 @@
   function saveAnnotationTransform(draft) {
     if (!draft.changed) return;
     addHistory();
-    const moved = new Map(draft.movedItems.map(item => [item.id, item]));
+    const moved = new Map(draft.movedItems.map(item => [item.id, anchors.attach(item)]));
     state.annotations = state.annotations.map(annotation => moved.get(annotation.id) || annotation);
     state.sequence += 1; schedulePublish();
   }
@@ -1840,15 +1887,17 @@
   }
 
   function drawAnnotation(annotation) {
-    if (!annotation) return;
+    if (!annotation || !anchors.visible(annotation)) return;
     context.save();
+    anchors.clipToScrollport(context, annotation);
     applyStroke(annotation);
     if (annotation.type === "pen" || annotation.type === "highlighter" || annotation.type === "laser") {
-      const points = (annotation.points || []).map(pixel);
-      if (points.length > 1) {
+      const points = annotation.points || [];
+      if (points.length) {
         context.beginPath();
-        context.moveTo(points[0].x, points[0].y);
-        for (const point of points.slice(1)) context.lineTo(point.x, point.y);
+        context.moveTo(points[0].x * innerWidth, points[0].y * innerHeight);
+        for (let i = 1; i < points.length; i++) context.lineTo(points[i].x * innerWidth, points[i].y * innerHeight);
+        if (points.length === 1) context.lineTo(points[0].x * innerWidth + .01, points[0].y * innerHeight);
         context.stroke();
       } else if (annotation.type === "laser") {
         const start = pixel(annotationStart(annotation));
@@ -2148,6 +2197,11 @@
   }
 
   function render() {
+    if (liveDirty) {
+      liveContext.clearRect(...liveDirty);
+      liveDirty = false;
+    }
+    if (!state.enabled && liveInk.width > 1) liveInk.width = liveInk.height = 1;
     if (heldSnapshot && heldSnapshot.area !== state.areaSelection) discardSnapshot();
     const startedAt = performance.now();
     repaintOutlines(false);
@@ -2173,6 +2227,8 @@
       state.draft.movedItems.forEach(drawAnnotation);
     } else if (state.draft?.type === "selection" && state.draft.dragging) {
       renderSelectionArea(selectionDraftArea(state.draft));
+    } else if (state.draft?.points) {
+      paintStroke();
     } else if (state.draft && state.draft.type !== "eraser") {
       drawAnnotation(state.draft);
     }
@@ -2210,7 +2266,8 @@
   }
 
   function addHistory() {
-    state.history.push(state.annotations.map((item) => clonePlainData(item)));
+    // Commits and transforms replace arrays and objects. Share immutable snapshots.
+    state.history.push(state.annotations);
     if (state.history.length > 30) state.history.shift();
     state.redo = [];
   }
@@ -2220,7 +2277,7 @@
       ? { ...annotation, points: smoothStrokePoints(annotation.points) }
       : annotation;
     addHistory();
-    state.annotations = [...state.annotations, next].slice(-MAX_ANNOTATIONS);
+    state.annotations = [...state.annotations, anchors.attach(next)].slice(-MAX_ANNOTATIONS);
     state.sequence += 1;
     render();
     schedulePublish();
@@ -2229,9 +2286,9 @@
   function undo() {
     clearSelectionHover();
     if (!state.history.length) return;
-    state.redo.push(state.annotations.map((item) => clonePlainData(item)));
+    state.redo.push(state.annotations);
     if (state.redo.length > 30) state.redo.shift();
-    state.annotations = state.history.pop();
+    state.annotations = anchors.project(state.history.pop());
     state.sequence += 1;
     render();
     schedulePublish();
@@ -2240,9 +2297,9 @@
   function redo() {
     clearSelectionHover();
     if (!state.redo.length) return;
-    state.history.push(state.annotations.map((item) => clonePlainData(item)));
+    state.history.push(state.annotations);
     if (state.history.length > 30) state.history.shift();
-    state.annotations = state.redo.pop();
+    state.annotations = anchors.project(state.redo.pop());
     state.sequence += 1;
     render();
     schedulePublish();
@@ -2891,9 +2948,15 @@
   window.addEventListener("pointermove", (event) => {
     if (!event.isTrusted) return;
     shiftSelectionActive = Boolean(event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !eventTargetsEditableControl(event));
-    previewSelection(event);
-    if (eventFromOverlayChrome(event) && drawingPointerId !== event.pointerId) return;
-    updatePointerAffordance(event);
+    if (drawingPointerId === null) previewSelection(event);
+    if (drawingPointerId !== event.pointerId && eventFromOverlayChrome(event)) return;
+    // The active pointer is already captured. Avoid hit testing and layout
+    // changes for every high-frequency hardware sample.
+    if (drawingPointerId !== event.pointerId || !state.draft?.points) updatePointerAffordance(event);
+    else if (event.pointerType === "pen") {
+      penCursor.style.left = event.clientX + "px";
+      penCursor.style.top = event.clientY + "px";
+    }
     if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
       suppressTouchDuringPenStroke(event);
       return;
@@ -3014,7 +3077,7 @@
       ) >= SELECT_DRAG_THRESHOLD_PX;
     } else if (state.draft.type === "pen" || state.draft.type === "highlighter") {
       const coalesced = event.getCoalescedEvents?.() || [event];
-      const points = coalesced.map(normalizedPoint);
+      const points = coalesced.length ? coalesced.map(normalizedPoint) : [point];
       state.draft.points = appendStrokePoints(state.draft.points, points);
     } else {
       state.draft.end = point;
@@ -3094,6 +3157,7 @@
       flushPendingViewportInvalidation();
       return;
     }
+    if (draft?.points) draft.points = appendStrokePoints(draft.points, [normalizedPoint(event)]);
     if (draft && draft.type !== "selection") commit(draft);
     else render();
     restoreTemporaryPenModes(event);
@@ -3284,7 +3348,10 @@
     eraserMeterAnimation?.cancel(); eraserMeterAnimation = null;
     eraserMeter.style.strokeDashoffset = "1"; eraserSlot.dataset.holding = "false";
   }
-  function cancelEraserHold() {
+  let holdingKey = null;
+  function cancelEraserHold(event) {
+    if (holdingKey && event?.type?.startsWith("pointer")) return;
+    holdingKey = null;
     eraserLabel.dataset.holding = "false";
     clearTimeout(eraserHoldTimer); eraserHoldTimer = null;
     if (!eraserMeterAnimation) return;
@@ -3295,18 +3362,21 @@
     eraserMeterAnimation = drain;
     drain.onfinish = () => { if (eraserMeterAnimation === drain) resetEraserMeter(); };
   }
-  eraserButton.addEventListener("pointerdown", event => {
+  function beginEraserHold(key = null) {
     cancelEraserHold(); resetEraserMeter(); eraserHoldConsumed = false;
-    if (!event.isTrusted || event.button !== 0 || !state.enabled) return;
+    holdingKey = key;
     eraserSlot.dataset.holding = "true";
     eraserLabel.dataset.holding = "true";
     eraserMeterAnimation = eraserMeter.animate([{strokeDashoffset:"1"},{strokeDashoffset:"0"}], {duration:ERASER_HOLD_MS,easing:"linear",fill:"forwards"});
     eraserHoldTimer = setTimeout(() => {
       eraserHoldTimer = null; resetEraserMeter();
       if (!state.enabled) return;
-      eraserHoldConsumed = true;
+      eraserHoldConsumed = !key;
       selectOverlayTool("eraser"); clearAnnotations();
     }, ERASER_HOLD_MS);
+  }
+  eraserButton.addEventListener("pointerdown", event => {
+    if (event.isTrusted && event.button === 0 && state.enabled) beginEraserHold();
   });
   eraserButton.addEventListener("pointerleave", cancelEraserHold);
   eraserButton.addEventListener("keydown", event => {
@@ -3409,13 +3479,14 @@
   colorPanel.querySelector("[data-panel-close='color']").addEventListener("click", () => { setColorPanel(false); colorButton.focus(); });
   colorPanel.querySelectorAll("[data-annotation-color]").forEach((button) => button.addEventListener("click", () => applyAnnotationColor(button.dataset.annotationColor)));
   colorInput.addEventListener("input", () => applyAnnotationColor(colorInput.value));
-  thicknessInput.addEventListener("input", () => {
+  function changeThickness(value) {
     if (!Object.hasOwn(WIDTH_DEFAULTS, colorTool)) return;
-    toolWidths[colorTool] = Math.round(clamp(Number(thicknessInput.value), 1, 32));
+    toolWidths[colorTool] = Math.round(clamp(value, 1, 32));
     changedToolWidths.add(colorTool);
     syncAnnotationColor();
     void chrome.storage.local.set({ [widthKey(colorTool)]: toolWidths[colorTool] });
-  });
+  }
+  thicknessInput.addEventListener("input", () => changeThickness(Number(thicknessInput.value)));
   void chrome.storage.local.get(Object.keys(WIDTH_DEFAULTS).map(widthKey)).then(stored => {
     for (const tool of Object.keys(WIDTH_DEFAULTS)) {
       const saved = stored[widthKey(tool)];
@@ -3624,7 +3695,7 @@
     if (JSON.stringify(state.selectedTarget) !== previous) state.sequence += 1;
   }
 
-  function clearViewportBoundState({ preserveSelection = false } = {}) {
+  function clearViewportBoundState({ preserveSelection = false, preserveInk = false } = {}) {
     copyPreview?.reset();
     clearSelectionHover();
     selectedAnnotationIds.clear();
@@ -3632,7 +3703,7 @@
     setShapePanel(false);
     setSelectPanel(false);
     state.pendingSelectionInvalidation = false;
-    inkCache.clear();
+    if (!preserveInk) inkCache.clear();
     state.previewView = "preview";
     state.ownerReviewIntent = null;
     state.requestPreviewDraft = null;
@@ -3646,14 +3717,17 @@
     stylusDrawing = false;
     forceRestoreTemporaryPenModes();
     cancelCssDraft();
-    state.annotations = [];
+    if (preserveInk) state.annotations = anchors.project(state.annotations);
+    else {
+      state.annotations = [];
+      state.history = [];
+      state.redo = [];
+    }
     state.assistantAnnotations = [];
     state.assistantOverlays = [];
     cancelAssistantOverlayExpiry();
     clearActiveProposal();
     state.activeCompletionRequest = null;
-    state.history = [];
-    state.redo = [];
     state.draft = null;
     state.selectedElement = null;
     state.selectedTarget = null;
@@ -3728,7 +3802,7 @@
       target: state.selectedTarget,
       areaSelection: state.areaSelection,
       annotations: state.annotations
-        .filter((annotation) => annotation.type !== "handwriting")
+        .filter((annotation) => annotation.type !== "handwriting" && anchors.visible(annotation, null, 0))
         .map(serializableAnnotation),
       completionAck: state.completionAck,
       proposalResponse: state.proposalResponse,
@@ -4032,6 +4106,7 @@
       pendingViewportInvalidation = false;
       resizeCanvas();
       updateToolUi();
+      void videoControls.refresh();
       await viewportControls?.refresh();
       await walkthrough?.start();
       schedulePublish();
@@ -4039,6 +4114,7 @@
       showToast(walkthrough?.summary() ? "Toolbar open. View sharing is on." : "Toolbar open. Reconnecting to your agent.");
     } else {
       cancelEraserHold(); resetEraserMeter();
+      videoControls.hide();
       walkthrough?.stop();
       clearTimeout(feedbackPollTimer);
       stopDiagnostics("");
@@ -4173,22 +4249,26 @@
       || target === document.body;
   }
 
+  let scrollFrame = null, innerScrolled = false;
   function handleCapturedScroll(event) {
     if (!state.enabled || eventFromOverlayChrome(event)) return;
     if (drawingPointerId !== null) {
       pendingViewportInvalidation = true;
       return;
     }
-    const target = event.target;
-    if (isDocumentScroller(target)) {
-      requestViewportInvalidation();
-      refreshSelectedTarget();
-      render();
-      return;
-    }
-    // Any inner scroller can move old marks onto different content.
-    advanceContext({ preserveSelection: true });
-    schedulePublish();
+    innerScrolled ||= !isDocumentScroller(event.target);
+    if (scrollFrame !== null) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = null;
+      const nested = innerScrolled;
+      innerScrolled = false;
+      if (!state.enabled) return;
+      if (drawingPointerId !== null) { pendingViewportInvalidation = true; return; }
+      if (!nested) return requestViewportInvalidation();
+      lastViewportFingerprint = viewportFingerprint();
+      advanceContext({ preserveSelection: true, preserveInk: true });
+      schedulePublish();
+    });
   }
 
   function handleViewportResize() {
@@ -4218,11 +4298,15 @@
   window.addEventListener("hashchange", handleNavigationChange, { passive: true });
   window.addEventListener("popstate", handleNavigationChange, { passive: true });
   window.addEventListener("keyup", event => {
-    if (!event.isTrusted || event.key !== "Shift") return;
+    if (!event.isTrusted) return;
+    if (holdingKey && event.key.toLowerCase() === holdingKey) cancelEraserHold();
+    if (event.key !== "Shift") return;
     shiftSelectionActive = false; syncCanvasHitTesting();
   }, true);
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || !state.enabled) return;
+    if (event.isComposing) return;
+    if (holdingKey && event.key.toLowerCase() !== holdingKey) cancelEraserHold();
     if (event.key === "Escape" && copyPreview?.isOpen()) {
       event.preventDefault(); event.stopImmediatePropagation(); copyPreview.reset({notify:true}); return;
     }
@@ -4277,16 +4361,32 @@
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.shiftKey && event.key.toLowerCase() === "p") {
-      event.preventDefault();
-      selectOverlayTool("highlighter");
+    if (coloredTool(state.tool) && !state.draft) {
+      const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+      const delta = { "+": 1, "=": 1, "-": -1 }[event.key];
+      if (direction || (delta && Object.hasOwn(WIDTH_DEFAULTS, colorTool))) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (direction) {
+          const colors = Array.from(colorPanel.querySelectorAll("[data-annotation-color]"), b => b.dataset.annotationColor);
+          const i = colors.indexOf(state.color);
+          applyAnnotationColor(colors[i < 0 ? (direction > 0 ? 0 : colors.length - 1) : (i + direction + colors.length) % colors.length]);
+        } else changeThickness(toolWidths[colorTool] + delta);
+        if (colorPanel.hidden) setColorPanel(true);
+        return;
+      }
+    }
+    const key = event.key.toLowerCase();
+    const tool = TOOL_SHORTCUTS.get(event.shiftKey ? "shift+" + key : key);
+    if (!tool || state.draft) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (event.repeat) return;
+    if (tool === state.tool && coloredTool(tool)) {
+      setShapePanel(false);
+      setColorPanel(colorPanel.hidden);
       return;
     }
-    if (event.shiftKey) return;
-    const tool = TOOL_SHORTCUTS[event.key.toLowerCase()];
-    if (!tool) return;
-    event.preventDefault();
     selectOverlayTool(tool);
+    if (tool === "eraser") beginEraserHold(key);
   }, true);
 
   copyPreview = globalThis.__VIBINK_COPY__?.create({ shadow, redact, uuid:randomUuid, showToast,
@@ -4345,7 +4445,7 @@
     if (state.pendingSelectionInvalidation
       || (previous && JSON.stringify(previous) !== JSON.stringify(state.selectedTarget?.rect) && !state.cssDraft && !copyPreview?.isOpen())) {
       const selectionLost = !state.selectedTarget;
-      advanceContext({ preserveSelection: true });
+      advanceContext({ preserveSelection: true, preserveInk: true });
       if (selectionLost) showToast("The selected component changed. Please select it again.");
       schedulePublish();
     } else if (!reducedMotionQuery?.matches && !document.hidden) {
