@@ -1,0 +1,15 @@
+# Screen reviews
+
+Open **Video** in the toolbar or **Settings → Screen recorder & saved videos** in the popup, even while disconnected. Keep the separate recorder window open. Choose whether to include your microphone and a bottom-right camera inset, then press **Choose screen & record**. Pick the application tab for the narrowest capture, a window for multiple tabs or a display for a full desktop walkthrough. The video contains what you share, including visible annotations. Open Vibink again after a full page load if needed. The recorder survives navigation, toolbar closure, bridge disconnect and service worker suspension. Stop it separately in the recorder, on the originating tab's toolbar or with Chrome's stop-sharing control.
+
+Use **Pause** for interruptions. Pause omits media from the file but keeps devices available. Toggle Mic and Cam off to release them. There is no session timer. A display or device interruption, lack of disk space or closing the recording window can interrupt capture. See the local file list in Video to download the WebM, including after a crash. Reopen Video in the same browser profile and extension installation. Check playback before deleting the local copy. A partial recording can lose its last unflushed bytes or end in an incomplete media block. No recovery is possible before the first successful write.
+
+To review with Astra, download the recording, check it for sensitive material and attach it to a video-capable conversation. Ask for a timestamped issue list with the observed behavior, intended change and any uncertainty. Nothing is sent automatically.
+
+## Privacy review and threat model
+
+- Screen pixels can include private fields, customer records, notifications, other windows and the recorder itself. Use a test account and the smallest appropriate surface. Avoid sensitive content and get permission from everyone who may be seen or heard. Never use this mode to record Codex conversations. No system or tab audio is requested.
+- Only the owner starts a session in an extension page through Chrome's chooser. No automatic capture, remotely supplied source ID or background device activation. Mic and camera default off each time. The browser mediates device permissions. The independent recorder displays live status. A page cannot access the recorder, stored media or its controls through DOM messages.
+- Only trusted toolbar clicks from the active Vibink page on the initiating tab can relay bounded transport and device commands. Media never traverses the bridge, feedback, brain, page, telemetry or issue store. Normal toolbar sharing remains a separate feature.
+- The recording is sensitive local data. The extension writes WebM chunks to origin-private browser storage, flushing each chunk. The bounded write queue stops capture on sustained disk pressure. Browser storage can be evicted, cleared or lost on extension removal. Download promptly. Anyone with profile or download access may be able to read the files. Delete both copies when no longer needed.
+- No extra manifest permissions or new remote endpoints. The original silent area GIF and native Codex voice workflows remain separate.

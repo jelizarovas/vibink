@@ -6,8 +6,8 @@ Vibink is designed to communicate visual intent without building a record of bro
 
 - No Vibink cloud service, Firebase project, Redis relay, hosted database, analytics pipeline, ad tracking, or voice backend.
 - No Vibink account and no background browsing-history collection.
-- No voice capture, proxy, transcript, or recording. Voice stays native to Codex.
-- No durable storage of page-derived data outside explicit walkthrough issue evidence and time-limited capture exports for owner-authorized delegation. Diagnostics and voice are never saved; structured form values are never read. Images still require an owner sensitivity check.
+- Codex voice stays native. [Screen reviews](narrated-reviews.md) can record separate, explicitly enabled microphone narration and camera video locally. No transcription, system audio or media relay.
+- No durable storage of page-derived data outside owner-started screen reviews, explicit walkthrough issue evidence and time-limited capture exports for owner-authorized delegation. Diagnostics are never saved as structured records; structured form values are never read. Images still require an owner sensitivity check.
 - No automatic persistence of page state, captures, voice or transcripts, selections, annotations, or diagnostics into the repository brain.
 - No access to cookies, saved passwords, browser storage, authorization headers, request/response bodies, or page form values in Vibink context.
 - Opening the toolbar enables on-demand current-visible-tab sharing; hiding it stops sharing. Area recording and diagnostics require separate actions.

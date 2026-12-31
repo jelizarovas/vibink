@@ -29,6 +29,18 @@ The extension uses Chrome's temporary `activeTab` grant to inject Vibink only af
 
 **Mobile / Laptop / Full** in the toolbar changes the same live tab's layout viewport without another tab or pairing. Responsive preview uses Chrome's debugger permission and notice; [read the behavior and limitations](docs/responsive-preview.md).
 
+## Record a narrated review
+
+Choose **Video** on the toolbar or **Settings → Screen recorder & saved videos** in the popup. Enable Mic or Camera if wanted, then choose a tab, window or screen. The recorder saves one WebM locally and runs until you stop it or capture is interrupted. Download from the same window for review with Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
+
+Your marks follow the page or nested scrolling component. Zoom, navigation and closing the overlay clear the current drawing. Use the top keyboard row outside text fields.
+
+| Q | W | E | R | T | Y | U | I | O |
+|---|---|---|---|---|---|---|---|---|
+| Pen | Highlight | Erase | Ruler | Text | Arrow | Shape | Interact | Select |
+
+Tap the active drawing shortcut again for colors. Use arrows to cycle the palette and + or − to change pen, highlighter or arrow width. Hold E for half a second to clear your marks. Release early to cancel. Ctrl+Z restores an eraser stroke or a full clear. Shift+O draws an ellipse. Older P, Shift+P, H, V, A and S bindings still work.
+
 ## Local architecture
 
 ```text

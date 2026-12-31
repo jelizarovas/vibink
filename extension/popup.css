@@ -8,6 +8,8 @@ header { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: 
 #installed-version { display: block; font-size: 12px; line-height: 12px; color: #b8b1c9; }
 .header-actions { display: flex; }
 #toggle-settings[aria-expanded="true"] { background: #ffffff14; }
+#open-video { width: 100%; color: #ddd0ff; font: inherit; background: transparent; border: 0; cursor: pointer; }
+#open-video:hover { background: #ffffff14; }
 .setting-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 16px; margin:0; cursor:pointer; font-weight:500; }
 .setting-row:hover,.setting-row:focus-within { background:#ffffff0e; }
 .setting-row small { display:block; color:#b8b1c9; font-size:12px; }

@@ -2,7 +2,7 @@
 // Optional real-browser verification. Uses an existing Playwright installation,
 // never installs packages, and never opens the owner's browser profile.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { startBridge } from "./smoke-bridge.mjs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { access, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -34,73 +34,6 @@ let context;
 let bridge;
 let server;
 const errors = [];
-
-function rpcClient(child) {
-  let buffer = "";
-  let sequence = 0;
-  const pending = new Map();
-  child.stdout.setEncoding("utf8");
-  child.stdout.on("data", (chunk) => {
-    buffer += chunk;
-    for (let index; (index = buffer.indexOf("\n")) !== -1;) {
-      const line = buffer.slice(0, index).trim();
-      buffer = buffer.slice(index + 1);
-      if (!line) continue;
-      let message;
-      try { message = JSON.parse(line); } catch { continue; }
-      const waiter = pending.get(message.id);
-      if (!waiter) continue;
-      pending.delete(message.id);
-      clearTimeout(waiter.timer);
-      if (message.error) waiter.reject(new Error(message.error.message));
-      else waiter.resolve(message.result);
-    }
-  });
-  child.once("exit", () => {
-    for (const waiter of pending.values()) {
-      clearTimeout(waiter.timer);
-      waiter.reject(new Error("Isolated bridge exited."));
-    }
-    pending.clear();
-  });
-  const rpc = async (method, params = {}) => {
-    const id = ++sequence;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Bridge request timed out: ${method}`)); }, 10000);
-      pending.set(id, { resolve, reject, timer });
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-  };
-  const raw = async (name, args = {}) => {
-    const result = await rpc("tools/call", { name, arguments: args });
-    if (result.isError) throw new Error(`Bridge rejected ${name}: ${result.content?.[0]?.text}`);
-    return result;
-  };
-  return Object.assign(async (name, args = {}) => JSON.parse((await raw(name, args)).content[0].text), { rpc, raw });
-}
-
-async function startBridge(extensionId) {
-  const child = spawn(process.execPath, [join(project, "bridge", "vibink-bridge.mjs")], {
-    cwd: project,
-    env: { ...process.env, LOCALAPPDATA: join(artifacts, "appdata"), VIBINK_EXTENSION_ID: extensionId, VIBINK_EXTENSION_IDS: "", VIBINK_HOST: "127.0.0.1" },
-    stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
-  });
-  bridge = child;
-  const tool = rpcClient(child);
-  child.stderr.setEncoding("utf8");
-  const baseUrl = await new Promise((resolve, reject) => {
-    let output = "";
-    const timer = setTimeout(() => reject(new Error(`Isolated bridge did not start in 10 seconds. ${output.slice(-500)}`)), 10000);
-    child.stderr.on("data", (chunk) => {
-      output = (output + chunk).slice(-8000);
-      const match = output.match(/Bridge listening on (http:\/\/[^\s]+)/);
-      if (match) { clearTimeout(timer); resolve(match[1]); }
-    });
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`Isolated bridge exited at startup: ${code}`)); });
-  });
-  return { baseUrl, tool };
-}
 
 async function eventually(read, predicate, label, timeout = 10000) {
   const started = Date.now();
@@ -157,7 +90,7 @@ async function existingChromium() {
 }
 
 try {
-  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "content.js"]) await access(join(project, "extension", name));
+  for (const name of ["compat.js", "lifecycle.js", "selection.js", "performance.js", "review.js", "walkthrough.js", "copy-preview.js", "capture-controls.js", "viewport-controls.js", "ink-anchors.js", "video-controls.js", "content.js"]) await access(join(project, "extension", name));
   const fixture = await readFile(join(project, "tests", "browser-smoke", "fixture.html"));
   server = createServer((request, response) => {
     response.writeHead(200, { "Content-Type": request.url === "/favicon.ico" ? "image/x-icon" : "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -183,7 +116,7 @@ try {
       return result;
     };
   });
-  const { baseUrl, tool } = await startBridge(extensionId);
+  const { baseUrl, tool } = await startBridge(extensionId, project, artifacts, child => { bridge = child; });
   const initialized = await tool.rpc("initialize", { protocolVersion:"2024-11-05", capabilities:{}, clientInfo:{name:"vibink-browser-smoke",version:"1.0.0"} });
   const catalog = await tool.rpc("tools/list");
   const viewSchema = catalog.tools.find(entry => entry.name === "vibink_get_view")?.inputSchema;
@@ -439,10 +372,13 @@ try {
   await clickShadow(page, cdp, "data-tool", "hand");
   await page.mouse.move(800, 650);
   await page.mouse.wheel(0, 120);
-  const scrolled = await eventually(snapshot, (state) => state.browser.contextRevision > drawn.browser.contextRevision && state.browser.annotations?.length === 0, "scroll invalidates spatial marks");
+  const scrolled = await eventually(snapshot, (state) => state.browser.contextRevision > drawn.browser.contextRevision && state.browser.annotations?.length === 200, "scroll retains owner ink");
+  const distance = await page.evaluate(() => scrollY);
+  assert.ok(distance > 0);
+  assert.ok(Math.abs(scrolled.browser.annotations[0].y - drawn.browser.annotations[0].y + distance / 900) < .002);
   assert.equal(scrolled.browser.target?.selector, targetSelector, "Scroll should retain the selected component identity");
   assert.equal(scrolled.request, null, "Scroll should invalidate the request's spatial context");
-  report.checks.push("Scroll cleared spatial marks and the old request while retaining selected component identity.");
+  report.checks.push("Scroll reprojected 200 marks and cleared the old request while retaining component identity.");
 
   const originalPadding = await page.locator("#smoke-target").evaluate((element) => getComputedStyle(element).paddingTop);
   await clickShadow(page, cdp, "data-action", "css");

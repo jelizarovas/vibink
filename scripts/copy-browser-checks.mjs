@@ -16,13 +16,16 @@ export async function runCopyChecks({page,cdp,tool,snapshot,clickShadow,eventual
   });
   await clickShadow(page,cdp,'data-tool','hand');
   async function request(partial=false) {
+    const previous = await snapshot();
     await page.evaluate(partial=>{
       const el=document.querySelector('#copy-fixture'),range=document.createRange();
       if(partial){range.setStart(el.firstChild,0);range.setEnd(el.firstChild,7);}else range.selectNodeContents(el);
       const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
     },partial);
     await clickShadow(page,cdp,'data-action','suggest');
-    return eventually(snapshot,s=>Boolean(s.browser.copySelection&&s.request?.requestId),'copy selection and request');
+    return eventually(snapshot,s=>Boolean(s.browser.copySelection && s.request?.requestId
+      && s.request.requestId !== previous.request?.requestId
+      && s.browser.copySelection.id !== previous.browser.copySelection?.id),'copy selection and request');
   }
   async function offer(state,options=['Hello everyone','Step inside']) {
     await tool('vibink_suggest_copy',{request_id:state.request.requestId,selection_id:state.browser.copySelection.id,options});

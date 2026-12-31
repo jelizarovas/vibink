@@ -48,7 +48,8 @@ test("ambiguous or changed selection asks for reselection instead of guessing", 
 test("committed ink is replayed only when changed and cache memory is capped", () => {
   let repaints = 0;
   let composites = 0;
-  const layer = { getContext: () => ({ setTransform() {} }) };
+  let clears = 0;
+  const layer = { getContext: () => ({ setTransform() {}, clearRect() { clears++; } }) };
   const cache = createInkCache(() => layer);
   const destination = { drawImage() { composites += 1; } };
   const annotations = [];
@@ -57,6 +58,7 @@ test("committed ink is replayed only when changed and cache memory is capped", (
   assert.equal(composites, 120);
   cache.paint(destination, [[]], 1200, 800, 2, () => { repaints += 1; });
   assert.equal(repaints, 2);
+  assert.equal(clears, 2);
   cache.clear();
   assert.equal(layer.width * layer.height, 1);
   cache.paint(destination, [[]], 10000, 10000, 2, (target) => assert.equal(target, destination));
