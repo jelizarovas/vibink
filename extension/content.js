@@ -16,7 +16,7 @@
   const SELECTION_COLOR = "#8b5cf6";
   let viewportControls = null;
   const anchors = globalThis.__VIBINK_ANCHORS__.create({
-    locate: deepestElementFromPoint, start: annotationStart, map: mapAnnotationGeometry, bounds: annotationBounds,
+    locate: deepestElementFromPoint, start: annotationStart, end: annotationEnd, map: mapAnnotationGeometry, bounds: annotationBounds,
   });
 
   const TOOL_META = {
@@ -1120,6 +1120,7 @@
   let lastPenActivity = Number.NEGATIVE_INFINITY;
   let penCompatibilityTimer = null;
   let strokeRenderFrame = null;
+  let arrowFrame = null;
   let pendingViewportInvalidation = false;
   let lastViewportFingerprint = `${window.innerWidth}x${window.innerHeight}:${Math.round(window.scrollX)}:${Math.round(window.scrollY)}`;
   let overlayIntegrityFailures = 0;
@@ -1467,7 +1468,7 @@
     const preserveInk = lastViewportFingerprint.split(":")[0] === next.split(":")[0];
     lastViewportFingerprint = next;
     pendingViewportInvalidation = false;
-    advanceContext({ preserveSelection: true, preserveInk });
+    advanceContext({ preserveSelection: true, preserveInk, preserveArrows: true });
     schedulePublish();
   }
 
@@ -1477,7 +1478,7 @@
     const next = viewportFingerprint();
     const preserveInk = lastViewportFingerprint.split(":")[0] === next.split(":")[0];
     lastViewportFingerprint = next;
-    advanceContext({ preserveSelection: true, preserveInk });
+    advanceContext({ preserveSelection: true, preserveInk, preserveArrows: true });
     schedulePublish();
   }
 
@@ -1840,7 +1841,8 @@
   function saveAnnotationTransform(draft) {
     if (!draft.changed) return;
     addHistory();
-    const moved = new Map(draft.movedItems.map(item => [item.id, anchors.attach(item)]));
+    const moved = new Map(draft.movedItems.map((item, index) =>
+      [item.id, anchors.attach(item, draft.originals[index], draft.resizeHandle)]));
     state.annotations = state.annotations.map(annotation => moved.get(annotation.id) || annotation);
     state.sequence += 1; schedulePublish();
   }
@@ -1896,7 +1898,7 @@
   }
 
   function renderSelectedAnnotation() {
-    const selected = state.draft?.type === "annotation-move" ? state.draft.movedItems : selectedAnnotations();
+    const selected = state.draft?.type === "annotation-move" ? state.draft.movedItems : selectedAnnotations().filter(item => anchors.visible(item));
     resizeHandles.hidden = !state.enabled || !selected.length;
     resizeHandles.dataset.selectionCount = String(selected.length);
     resizeHandles.setAttribute("aria-label", `Resize ${selected.length} selected annotations`);
@@ -2230,7 +2232,25 @@
     }, Math.max(1, nextExpiry - Date.now()));
   }
 
+  // Flex/grid reflow and CSS transforms can move an endpoint without a scroll
+  // or resize event. Only watch while arrows exist and skip active gestures.
+  function trackArrowLayout() {
+    arrowFrame = null;
+    if (!state.enabled || !state.annotations.some(item => item.type === "arrow")) return;
+    arrowFrame = requestAnimationFrame(trackArrowLayout);
+    if (drawingPointerId !== null || scrollFrame !== null || host.hasAttribute("data-vibink-snapshot")) return;
+    const projected = anchors.project(state.annotations, { arrowsOnly: true });
+    if (projected === state.annotations) return;
+    state.annotations = projected;
+    state.sequence += 1;
+    render();
+    schedulePublish();
+  }
+
   function render() {
+    if (state.enabled && arrowFrame === null && state.annotations.some(item => item.type === "arrow")) {
+      arrowFrame = requestAnimationFrame(trackArrowLayout);
+    }
     if (liveDirty) {
       liveContext.clearRect(...liveDirty);
       liveDirty = false;
@@ -2968,7 +2988,10 @@
       return;
     }
     state.draft = { id: id(pointerTool), type: pointerTool, color: colorForTool(pointerTool), start: point, end: point };
-    if (pointerTool === "arrow") state.draft.width = toolWidths.arrow;
+    if (pointerTool === "arrow") {
+      state.draft.width = toolWidths.arrow;
+      anchors.beginArrow(state.draft);
+    }
     if (pointerTool === "rectangle") {
       if (shapeVariant === "circle") state.draft.type = "circle";
       if (shapeVariant === "rounded") state.draft.cornerRadius = 16;
@@ -3193,6 +3216,7 @@
       return;
     }
     if (draft?.points) draft.points = appendStrokePoints(draft.points, [normalizedPoint(event)]);
+    if (draft?.type === "arrow") draft.end = normalizedPoint(event);
     if (draft && draft.type !== "selection") commit(draft);
     else render();
     restoreTemporaryPenModes(event);
@@ -3746,7 +3770,7 @@
     if (JSON.stringify(state.selectedTarget) !== previous) state.sequence += 1;
   }
 
-  function clearViewportBoundState({ preserveSelection = false, preserveInk = false } = {}) {
+  function clearViewportBoundState({ preserveSelection = false, preserveInk = false, preserveArrows = false } = {}) {
     copyPreview?.reset();
     clearSelectionHover();
     selectedAnnotationIds.clear();
@@ -3770,7 +3794,12 @@
     cancelCssDraft();
     if (preserveInk) state.annotations = anchors.project(state.annotations);
     else {
-      state.annotations = [];
+      if (preserveArrows) {
+        // Only same-page viewport changes may retain component pins.
+        state.annotations = anchors.project(state.annotations.filter(item => item.type === "arrow"));
+      } else {
+        state.annotations = [];
+      }
       state.history = [];
       state.redo = [];
     }

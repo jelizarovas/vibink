@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { startBridge } from "./smoke-bridge.mjs";
 import { checkPenHover } from "./pen-browser-checks.mjs";
+import { checkArrowAnchors } from "./arrow-browser-checks.mjs";
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -68,6 +69,10 @@ try {
         const node = chrome.dom.openOrClosedShadowRoot(host).querySelector(sel);
         if (key === "rect") return node.getBoundingClientRect().toJSON();
         if (key === "color") return getComputedStyle(node).backgroundColor;
+        if (Array.isArray(key)) {
+          const ctx = node.getContext("2d");
+          return key.map(([x, y]) => ctx.getImageData(x - 1, y - 1, 3, 3).data.some((v, i) => i % 4 === 3 && v > 0));
+        }
         if (key === "text") return node.textContent;
         if (key === "ink") {
           const ctx = node.getContext("2d");
@@ -155,6 +160,7 @@ try {
     assert.match(download.suggestedFilename(), /\.gif$/);
     await download.saveAs(join(dir, "area.gif"));
     console.log("PASS unpaired GIF capture and download");
+    await checkArrowAnchors(page, inspect);
     await checkPenHover(page, inspect);
   }
   const pending = browser.waitForEvent("page", {timeout:6000});
