@@ -3,6 +3,40 @@ import test from "node:test";
 import { appendChunk } from "../extension/video-disk.js";
 import { reserveIndex, webmIndex } from "../extension/video-webm.js";
 import "../extension/camera-layout.js";
+import { createMixer } from "../extension/video-media.js";
+
+test("active-tab capture records the original track without full-frame JS composition", async () => {
+  // Node provides no canvas, video generator or track processor. None are
+  // needed to forward the screen, even when adjusting the camera geometry.
+  const originals = { AudioContext: globalThis.AudioContext, MediaStream: globalThis.MediaStream };
+  const screen = { kind: "video", stop() {} };
+  const audio = { kind: "audio", stop() {} };
+  globalThis.AudioContext = class {
+    createMediaStreamDestination() { return { stream: { getAudioTracks: () => [audio] } }; }
+    createConstantSource() { return { offset: {}, connect() {}, start() {} }; }
+    close() {}
+  };
+  globalThis.MediaStream = class {
+    constructor(tracks) { this.getTracks = () => tracks; }
+  };
+  try {
+    const mixer = createMixer({ getVideoTracks: () => [screen], getTracks: () => [screen] },
+      assert.fail, { captureTab: true });
+    assert.equal(mixer.stream.getTracks()[0], screen);
+    assert.equal(mixer.stream.getTracks()[1], audio);
+    mixer.setPaused(true);
+    mixer.moveCamera({ x: 0, y: 1, size: 30 });
+    mixer.setPaused(false);
+    assert.equal(mixer.stream.getTracks()[0], screen);
+    assert.equal(await mixer.preview(), undefined);
+    mixer.close();
+  } finally {
+    for (const [key, original] of Object.entries(originals)) {
+      if (original === undefined) delete globalThis[key];
+      else globalThis[key] = original;
+    }
+  }
+});
 
 test("camera coordinates stay inside portrait and landscape frames at both size limits", () => {
   const { box, layout } = globalThis.__VIBINK_CAMERA__;

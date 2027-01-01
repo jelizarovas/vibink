@@ -995,6 +995,13 @@ async function videoCommand(message, sender) {
     if (existing && existing.documentUrl !== engineUrl()) throw new Error("Finish the area recording first.");
     if (message.chooseScreen === true) options.chooseScreen = true;
     else {
+      // Avoid requesting a resolution larger than the tab. Chrome can
+      // increase the page's rendering scale to satisfy oversized constraints.
+      const width = Number.isInteger(message.width) && message.width > 0 ? message.width : 1920;
+      const height = Number.isInteger(message.height) && message.height > 0 ? message.height : 1080;
+      const scale = Math.min(1, 1920 / width, 1080 / height);
+      options.maxWidth = Math.max(2, Math.floor(width * scale / 2) * 2);
+      options.maxHeight = Math.max(2, Math.floor(height * scale / 2) * 2);
       try { options.streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }); }
       catch { throw new Error("Click Vibink on this tab to grant access, then try again."); }
       if (!options.streamId) throw new Error("Could not capture this tab.");
@@ -1003,8 +1010,11 @@ async function videoCommand(message, sender) {
       reasons: ["DISPLAY_MEDIA", "USER_MEDIA", "WORKERS", "BLOBS"],
       justification: "Keep an explicitly started local screen review recording while you annotate." });
   }
-  return videoControl({ action, tabId, gallery, ...options, mic: message.mic === true, cam: message.cam === true })
-    .catch(() => action === "status" ? { ok: true, phase: "Closed" } : { ok: false, error: "Recorder unavailable." });
+  const result = await videoControl({ action, tabId, gallery, documentId: sender.documentId, ...options,
+    mic: message.mic === true, cam: message.cam === true }).catch(() => null);
+  // A remaining extension page can receive the broadcast but send no response
+  // after the recorder closes. Gallery must still enumerate local recordings.
+  return result ?? (action === "status" ? { ok: true, phase: "Closed" } : { ok: false, error: "Recorder unavailable." });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

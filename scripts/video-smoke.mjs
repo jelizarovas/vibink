@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
-import { mkdir } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { startBridge } from "./smoke-bridge.mjs";
 import { checkPenHover } from "./pen-browser-checks.mjs";
 import { checkArrowAnchors } from "./arrow-browser-checks.mjs";
@@ -13,9 +13,32 @@ import { createServer } from "node:http";
 const modules = process.env.VIBINK_PLAYWRIGHT_MODULES || join(process.env.USERPROFILE, ".cache", "codex-runtimes", "codex-primary-runtime", "dependencies", "node", "node_modules");
 const { chromium } = createRequire(join(modules, "package.json"))("playwright");
 const inkOnly = process.argv.includes("--ink-only");
-const extension = resolve("extension");
 const dir = resolve(".validation", "video-" + Date.now());
 await mkdir(dir, { recursive: true });
+const tabCamera = process.argv.includes("--tab-camera");
+const extension = tabCamera ? join(dir, "fixture") : resolve("extension");
+if (tabCamera) {
+  // Chromium's fake device flag also replaces tab capture. Instead keep
+  // real tab capture and supply synthetic devices in an isolated test copy.
+  await cp(resolve("extension"), extension, {recursive:true});
+  const path = join(extension, "video-engine.js");
+  await writeFile(path, `
+    const getMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      if (constraints.video?.mandatory?.chromeMediaSource === "tab") return getMedia(constraints);
+      if (constraints.audio) return new AudioContext().createMediaStreamDestination().stream;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 320;
+      const ctx = canvas.getContext("2d");
+      let n = 0;
+      setInterval(() => {
+        ctx.fillStyle = n++ % 2 ? "#00cc44" : "#00ff44";
+        ctx.fillRect(0,0,320,320);
+      }, 80);
+      return canvas.captureStream(12);
+    };
+  ` + await readFile(path,"utf8"));
+}
 const server = createServer((req,res) => {
   res.setHeader("content-type","text/html");
   res.end('<style>body{height:3200px;margin:0} main{margin:240px;width:420px;height:180px;overflow:auto;background:#eee} article{height:900px}</style><main><article>Fixture</article></main>');
@@ -26,9 +49,10 @@ let browser, bridge;
 try {
   browser = await chromium.launchPersistentContext(join(dir, "profile"), {
     executablePath: process.env.VIBINK_CHROMIUM_EXECUTABLE, headless: true, channel: "chromium",
-    args: [...(inkOnly ? [] : ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]), "--enable-unsafe-extension-debugging","--disable-extensions-except="+extension, "--load-extension="+extension],
+    args: [...(inkOnly || tabCamera ? [] : ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]), "--enable-unsafe-extension-debugging","--disable-extensions-except="+extension, "--load-extension="+extension],
   });
-  const worker = browser.serviceWorkers()[0] || await browser.waitForEvent("serviceworker");
+  const isVibink = worker => worker.url().endsWith("/background.js");
+  const worker = browser.serviceWorkers().find(isVibink) || await browser.waitForEvent("serviceworker", isVibink);
   const local = process.argv.includes("--local");
   const tool = local ? null : (await startBridge(new URL(worker.url()).hostname, resolve("."), dir, child => { bridge = child; })).tool;
   const url = worker.url().replace(/background\.js$/, "video.html");
@@ -37,17 +61,21 @@ try {
   const page = await browser.newPage();
   await page.goto("http://127.0.0.1:" + server.address().port);
   await page.bringToFront();
-  const tab = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
   const popup = await browser.newPage();
   await popup.goto(url.replace("video.html", "popup.html"));
+  // Use a persistent extension page for inspection. Chrome can suspend or
+  // restart its MV3 worker independently of the recording.
+  await page.bringToFront();
+  const tab = await popup.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
   if (!local) {
+    await popup.bringToFront();
     const info = await tool("vibink_connection_info");
     await popup.locator("#connection-string").fill(info.connectionString);
     await popup.getByRole("button", { name:"Connect", exact:true }).click();
     await popup.locator("#status-label[aria-label=Connected]").waitFor({state:"attached"});
   } else {
     await popup.locator("#open-local").waitFor();
-    await worker.evaluate(() => {
+    await popup.evaluate(() => {
       globalThis.sharedRequests = [];
       chrome.runtime.onMessage.addListener(m => {
         if (["VIBINK_BRIDGE_REQUEST", "VIBINK_STATE_CHANGED"].includes(m.type)) sharedRequests.push(m.type);
@@ -64,7 +92,7 @@ try {
   }
   const activated = await popup.evaluate(local => chrome.runtime.sendMessage({ type: local ? "VIBINK_OPEN_LOCAL" : "VIBINK_TOGGLE_ACTIVE" }), local);
   assert.ok(activated.ok, activated.error);
-  const inspect = (selector, prop = "rect") => worker.evaluate(async ({tab,selector,prop}) => {
+  const inspect = (selector, prop = "rect") => popup.evaluate(async ({tab,selector,prop}) => {
     const [result] = await chrome.scripting.executeScript({ target: {tabId: tab}, args: [selector,prop],
       func: (sel, key) => {
         const host = document.querySelector("[data-vibink]");
@@ -225,6 +253,21 @@ try {
     }
   }
   async function checkVideo() {
+    async function checkSavedDevices(expected) {
+      const saved = await popup.evaluate(() => chrome.storage.local.get(["vibink.video.cam", "vibink.video.mic"]));
+      assert.deepEqual(saved, { "vibink.video.cam": expected, "vibink.video.mic": expected });
+    }
+    if (tabCamera) await page.evaluate(() => document.body.style.background = "#101020");
+    async function startWithPreview() {
+      await holdRecord(!tabCamera);
+      if (!tabCamera) {
+        await wait(1800);
+        assert.equal((await inspect(".vb-camera-preview")).height, 0);
+        await click("pause");
+        await phase("Paused");
+      }
+      for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
+    }
     const pages = browser.pages().length;
     const size = await inspect(".vb-toolbar");
     await page.screenshot({path:join(dir,"idle.png")});
@@ -233,8 +276,7 @@ try {
     await click("mic");
     await click("cam");
     assert.equal(await inspect("[data-video=cam]", "aria-pressed"), "true");
-    await holdRecord(true);
-    for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
+    await startWithPreview();
     await wait(2200);
     assert.equal(browser.pages().length, pages);
     assert.ok(await inspect(".vb-camera-preview","width"));
@@ -261,11 +303,11 @@ try {
     await page.keyboard.press("]");
     await page.keyboard.press("r");
     assert.equal(await page.locator("input").inputValue(), "]r");
-    assert.equal(await inspect(".vb-video","data-phase"), "Recording");
+    assert.equal(await inspect(".vb-video","data-phase"), tabCamera ? "Recording" : "Paused");
     assert.deepEqual(await bubble(), initial);
     await page.locator("input").evaluate(el => el.remove());
     assert.equal((await inspect(".vb-toolbar")).height, size.height);
-    await click("pause");
+    if (tabCamera) await click("pause");
     await phase("Paused");
     await page.screenshot({path:join(dir,"paused.png")});
     await page.keyboard.press("]");
@@ -298,6 +340,7 @@ try {
     await wait(2200);
     await click("stop");
     await phase("Closed");
+    await checkSavedDevices(true);
     console.log("PASS inline recording, live camera, pause and resume", dir);
     const pending = browser.waitForEvent("page", {timeout:6000});
     await click("open");
@@ -326,12 +369,23 @@ try {
     const duration = await seek(gallery);
     assert.ok(duration > 3 && duration < 15, String(duration));
     console.log("PASS seek with duration",duration);
-    const rim = await gallery.locator("#player").evaluate(async video => {
+    const rim = await gallery.locator("#player").evaluate(async (video, tabCamera) => {
       video.currentTime = video.duration * .9;
       await new Promise(resolve => video.onseeked = resolve);
       const ctx = new OffscreenCanvas(video.videoWidth, video.videoHeight).getContext("2d");
       ctx.drawImage(video, 0, 0);
-      // Synthetic input is green. Sample the white camera border on the
+      // The tab fixture has a dark background and one solid green camera.
+      // Count its pixels so a second offset bubble cannot pass a rim check.
+      if (tabCamera) {
+        const pixels = ctx.getImageData(0,0,video.videoWidth,video.videoHeight).data;
+        let green = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] < 60 && pixels[i+1] > 145 && pixels[i+2] < 110) green++;
+        }
+        const ratio = green / (Math.PI * (Math.min(video.videoWidth,video.videoHeight) / 8) ** 2);
+        if (Math.abs(1 - ratio) > .05) throw new Error("Unexpected camera coverage " + ratio);
+      }
+      // Sample the white camera border on the
       // right and bottom of a 25% bubble at the top left, with a 2% inset.
       const side = Math.min(video.videoWidth, video.videoHeight);
       const mid = Math.round(side * .145), edge = Math.round(side * .27);
@@ -339,18 +393,27 @@ try {
         const pixels = ctx.getImageData(x-3,y-3,7,7).data;
         return pixels.some((v,i) => i%4 === 0 && v>175 && pixels[i+2]>175);
       });
-    }, undefined, {timeout:10000});
+    }, tabCamera, {timeout:10000});
     assert.deepEqual(rim, [true,true]);
     console.log("PASS camera drag, resize, reset, editable input, and decoded recording position");
     await gallery.close();
     await page.bringToFront();
     await click("settings");
-    for (const device of ["cam","mic"]) assert.equal(await inspect("[data-video="+device+"]","aria-pressed"), "false");
-    await click("cam");
-    await holdRecord(true);
-    for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
+    for (const device of ["cam","mic"]) assert.equal(await inspect("[data-video="+device+"]","aria-pressed"), "true");
+    await startWithPreview();
     assert.deepEqual(await bubble(), corner);
-    console.log("PASS remembered camera position and size with devices initially off");
+    console.log("PASS remembered camera geometry and enabled devices");
+    if (!tabCamera) {
+      await click("pause");
+      await phase("Recording");
+    }
+    await click("settings");
+    for (const device of ["mic","cam"]) {
+      await click(device);
+      for (let i = 0; i < 40 && await inspect("[data-video="+device+"]","aria-pressed") === "true"; i++) await wait(50);
+      assert.equal(await inspect("[data-video="+device+"]","aria-pressed"), "false");
+    }
+    await click("settings");
     const liveTab = browser.waitForEvent("page", {timeout:6000});
     await click("open");
     const controls = await liveTab;
@@ -362,22 +425,28 @@ try {
     await controls.close();
     await page.bringToFront();
     await wait(3600);
-    await worker.evaluate(() => chrome.offscreen.closeDocument());
+    await popup.evaluate(() => chrome.offscreen.closeDocument());
     await phase("Closed");
+    await checkSavedDevices(false);
+    for (const device of ["cam","mic"]) assert.equal(await inspect("[data-video="+device+"]","aria-pressed"), "false");
     await popup.bringToFront();
     const reopened = browser.waitForEvent("page", {timeout:6000});
     await popup.locator("#toggle-settings").click();
     await popup.locator("#open-video").click();
     const recovered = await reopened;
     await recovered.waitForURL(url);
-    await recovered.locator("#download[href]").waitFor({timeout:8000});
+    await recovered.locator("#download[href]").waitFor({timeout:12000}).catch(async error => {
+      console.log("Recovery status", await recovered.locator("#notice").textContent(),
+        await recovered.locator("#count").textContent(), errors);
+      throw error;
+    });
     assert.equal(await recovered.locator("#list button").count(), 2);
     await save(recovered,"interrupted.webm");
     console.log("PASS interrupted file recovered",dir);
   }
   if (inkOnly) await checkInk();
   else await checkVideo();
-  if (local) assert.deepEqual(await worker.evaluate(()=>sharedRequests),[]);
+  if (local) assert.deepEqual(await popup.evaluate(()=>sharedRequests),[]);
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

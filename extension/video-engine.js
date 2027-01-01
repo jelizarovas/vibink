@@ -4,15 +4,39 @@ import { createMixer } from "./video-media.js";
 // document owns live tracks and the disk writer, independent of tab focus.
 let session = null;
 
-async function status(preview = false) {
+// Only the initiating toolbar can request a frame, after the worker has
+// authorized that document. The tab itself records its one visible preview.
+function canPreview(s) {
+  return s.mixer?.devices().cam && (s.phase === "Paused" || (s.captureTab && s.phase === "Recording"));
+}
+
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== "vibink-camera") return;
+  const s = session, sender = port.sender;
+  const allowed = () => s && session === s && sender?.id === chrome.runtime.id &&
+    sender.frameId === 0 && sender.tab?.id === s.tabId && s.documentId && sender.documentId === s.documentId;
+  if (!allowed()) return port.disconnect();
+  let closed = false, busy = false;
+  port.onDisconnect.addListener(() => { closed = true; });
+  port.onMessage.addListener(async () => {
+    if (closed || busy || !allowed()) return;
+    busy = true;
+    try {
+      const frame = canPreview(s) ? await s.mixer.preview() : null;
+      if (!closed && allowed()) port.postMessage(canPreview(s) ? frame || null : null);
+    } catch { port.disconnect(); }
+    finally { busy = false; }
+  });
+});
+
+function status() {
   const s = session;
   if (!s) return { ok: true, phase: "Closed" };
   const ms = s.elapsed + (s.since == null ? 0 : performance.now() - s.since);
   const seconds = Math.floor(ms / 1000);
   const time = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
-  const frame = preview && s.mixer?.devices().cam ? await s.mixer.preview() : undefined;
-  return { ok: true, phase: s.phase, time, ...s.mixer?.devices(), frame,
-    layout: frame ? s.mixer.cameraPosition() : undefined, warning: s.warning };
+  return { ok: true, phase: s.phase, time, ...s.mixer?.devices(), captureTab: s.captureTab,
+    preview: !!canPreview(s), layout: s.mixer?.cameraPosition(), warning: s.warning };
 }
 
 function openDisk(s) {
@@ -76,21 +100,23 @@ async function toggle(s, kind) {
 }
 
 async function start(message) {
-  const s = session = { tabId: message.tabId, phase: "Starting", offset: 0, pending: 0, elapsed: 0,
+  const s = session = { tabId: message.tabId, captureTab: !message.chooseScreen,
+    phase: "Starting", offset: 0, pending: 0, elapsed: 0,
     name: "Review-" + Date.now() + "-" + crypto.randomUUID() + ".webm" };
   try {
     const display = message.chooseScreen
       ? await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 24, max: 30 } }, audio: false,
+        video: { frameRate: { ideal: 24, max: 24 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false,
       })
       : await navigator.mediaDevices.getUserMedia({
-        video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId } }, audio: false,
+        video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId,
+          maxWidth: message.maxWidth, maxHeight: message.maxHeight, maxFrameRate: 24 } }, audio: false,
       });
     if (session !== s) { display.getTracks().forEach(t => t.stop()); return; }
     s.display = display;
     const [track] = display.getVideoTracks();
     track.onended = () => stop(s);
-    s.mixer = createMixer(display, () => stop(s, "Processing interrupted. Check Gallery."));
+    s.mixer = createMixer(display, () => stop(s, "Processing interrupted. Check Gallery."), { captureTab: s.captureTab });
     if (message.layout) s.mixer.moveCamera(message.layout);
     await s.mixer.resume();
     if (track.readyState === "ended") return stop(s);
@@ -130,6 +156,7 @@ async function control(message) {
   const s = session;
   if (action === "idle") return { idle: !s };
   if (s && !gallery && s.tabId !== tabId) return { ok: false, error: "A recording is active in another tab." };
+  if (s && !gallery && message.documentId) s.documentId = message.documentId;
   if (action === "start") {
     if (s) return { ok: false, error: "A recording is already active." };
     void start(message);
@@ -143,10 +170,12 @@ async function control(message) {
     if (action === "pause") {
       if (s.phase === "Recording") {
         s.recorder.pause();
+        s.mixer.setPaused(true);
         s.elapsed += performance.now() - s.since;
         s.since = null;
         s.phase = "Paused";
       } else {
+        s.mixer.setPaused(false);
         s.recorder.resume();
         s.since = performance.now();
         s.phase = "Recording";
@@ -154,7 +183,7 @@ async function control(message) {
     }
     if (action === "mic" || action === "cam") await toggle(s, action);
   }
-  const result = await status(!gallery && action === "status");
+  const result = status();
   if (gallery) result.activeFile = s?.name;
   return result;
 }
