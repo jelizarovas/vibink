@@ -3,46 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Download Vibink 2.4.0. Give your coding agent browser selections, annotations and visual context through a local MCP bridge.">
-  <title>Vibink 2.4.0</title>
+  <meta name="description" content="Download Vibink 2.4.15 for Chrome. Draw, pinch to zoom and record narrated reviews locally, or share annotations with your coding agent.">
+  <title>Vibink 2.4.15 for Chrome</title>
   <link rel="icon" href="vibink-mark.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="site.css?v=2.4.0-setup-6">
+  <link rel="stylesheet" href="site.css?v=2.4.15">
 </head>
 <body>
   <main>
     <div class="workspace">
       <figure class="product-demo">
-        <img src="assets/vibink-demo.png?v=2.4.0" width="1000" height="720" alt="Vibink on a sample project page: the Website refresh card is selected, with an arrow and ruler annotation beside the real Vibink toolbar." fetchpriority="high">
+        <img src="assets/vibink-demo.png?v=2.4.15" width="1000" height="720" alt="Vibink’s local toolbar beside an annotated Website refresh card on a sample project board." fetchpriority="high">
       </figure>
       <div class="content-column">
       <section class="intro-panel" aria-labelledby="release-title">
         <div class="wordmark"><img src="vibink-mark.svg" width="32" height="32" alt=""><span>Vibink</span></div>
         <h1 id="release-title">Point at the page.<br>Change the code.</h1>
-        <p class="intro">Share page selections, annotations and visual evidence with your coding agent. Compare copy suggestions right in the page.</p>
+        <p class="intro">Draw with one finger. Scroll or pinch to zoom with two. Record a walkthrough or share your marks with a coding agent.</p>
       </section>
       <section class="setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Set up</h2>
         <ol class="setup-steps">
           <li><h3>Load the extension</h3>
-            <div class="download-row"><a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.4.0/vibink-2.4.0.zip">Download 2.4.0</a><div class="release-meta"><span>Chrome 116+ · Node.js 22</span><a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.4.0/vibink-2.4.0.zip.sha256">SHA-256 checksum</a></div></div>
-            <p>Extract the ZIP. In <span class="address-control"><button type="button" class="copy-address" aria-label="Copy chrome://extensions" title="Copy address"><code id="extensions-address">chrome://extensions</code></button><span id="address-status" role="status" aria-live="polite"></span></span>, enable <strong>Developer mode → Load unpacked</strong>. Choose the folder and copy the extension ID.</p>
+            <div class="download-row"><a class="download" href="https://github.com/jelizarovas/vibink/releases/download/v2.4.15/vibink-2.4.15.zip">Download 2.4.15</a><div class="release-meta"><span>Chrome 116+</span><a class="checksum" href="https://github.com/jelizarovas/vibink/releases/download/v2.4.15/vibink-2.4.15.zip.sha256">SHA-256 checksum</a></div></div>
+            <p>Extract the ZIP. In <span class="address-control"><button type="button" class="copy-address" aria-label="Copy chrome://extensions" title="Copy address"><code id="extensions-address">chrome://extensions</code></button><span id="address-status" role="status" aria-live="polite"></span></span>, enable <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and choose the folder.</p>
+            <p>Updating? Replace the files in place, click <strong>Reload</strong> and refresh the tab.</p>
           </li>
-          <li><h3>Configure the bridge</h3>
+          <li><h3>Start drawing or recording</h3>
+            <p>Click Vibink on a web page and choose <strong>Open local toolbar</strong>. Hold <strong>R</strong> to record the tab. Open <strong>Gallery</strong> to review your video.</p>
+          </li>
+          <li><h3>Connect a coding agent (optional)</h3>
+            <p>Copy your extension ID from Chrome. The local bridge uses Node.js 22.</p>
             <div class="agent-actions">
               <button type="button" class="instruction-card" command="--copy" commandfor="agent-instructions" aria-labelledby="copy-title" aria-describedby="agent-instructions">
                 <span class="copy-heading" id="copy-title">Copy to your coding agent</span>
-                <span id="agent-instructions">Set up Vibink 2.4.0 from https://github.com/jelizarovas/vibink with my extension ID. Follow AGENTS.md and docs/setup.md to configure this client's local MCP bridge. The registration script is Codex-specific; keep other bridges running.</span>
+                <span id="agent-instructions">Set up Vibink 2.4.15 from https://github.com/jelizarovas/vibink with my extension ID. Follow AGENTS.md and docs/setup.md for this client. Preserve existing IDs and running bridges.</span>
               </button>
               <span id="copy-status" role="status" aria-live="polite"></span>
             </div>
+            <p>Paste your agent’s connection string into Vibink and press <strong>Connect</strong>.</p>
           </li>
-          <li><h3>Connect</h3><p>Ask your agent to connect Vibink. Paste its complete connection string into the extension popup and press Connect.</p></li>
         </ol>
       </section>
     </div>
     </div>
-    <footer><span>Local-first. Open source.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.4.0">Release notes</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/help.md">Help</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink/blob/main/LICENSE">License</a></nav></footer>
+    <footer><span>Local-first. Open source.</span><nav aria-label="More information"><a href="https://github.com/jelizarovas/vibink">Source</a><a href="https://github.com/jelizarovas/vibink/releases/tag/v2.4.15">Release notes</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/help.md">Help</a><a href="https://github.com/jelizarovas/vibink/blob/main/docs/privacy.md">Privacy</a><a href="https://github.com/jelizarovas/vibink/blob/main/LICENSE">License</a></nav></footer>
   </main>
-  <script src="site.js?v=2.4.0-setup-6" defer></script>
+  <script src="site.js?v=2.4.15" defer></script>
 </body>
 </html>
