@@ -1,5 +1,5 @@
 (() => {
-  function create({ toolbar, state, send, showToast, toggleArea, shortcuts }) {
+  function create({ toolbar, state, send, showToast, toggleArea, shortcuts, controlRect }) {
     const bar = document.createElement("div");
     bar.className = "vb-video";
     bar.innerHTML = `
@@ -31,7 +31,7 @@
     camera.setAttribute("aria-keyshortcuts", "[ ] 0");
     camera.className = "vb-camera-preview";
     camera.hidden = true;
-    toolbar.getRootNode().append(camera);
+    toolbar.parentElement.append(camera);
     const button = name => bar.querySelector('[data-video="' + name + '"]');
     const chosen = { mic: false, cam: false };
     const preferences = { mic: "vibink.video.mic", cam: "vibink.video.cam" };
@@ -78,7 +78,8 @@
       event.stopPropagation();
       camera.setPointerCapture(event.pointerId);
       const { travelX, travelY } = box(position, innerWidth, innerHeight);
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, position, travelX, travelY };
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, position,
+        travelX: travelX / visualViewport.scale, travelY: travelY / visualViewport.scale };
     });
     function dragTo(event) {
       if (!event.isTrusted || drag?.id !== event.pointerId) return;
@@ -123,10 +124,10 @@
       menu.hidden = !open;
       button("settings").setAttribute("aria-expanded", String(open));
       if (!open) return;
-      const box = toolbar.getBoundingClientRect();
+      const box = controlRect(toolbar);
       const x = box.left >= menu.offsetWidth + 16 ? box.left - menu.offsetWidth - 8 : box.right + 8;
       menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, x)) + "px";
-      menu.style.top = Math.max(8, Math.min(innerHeight - 8, bar.getBoundingClientRect().bottom) - menu.offsetHeight) + "px";
+      menu.style.top = Math.max(8, Math.min(innerHeight - 8, controlRect(bar).bottom) - menu.offsetHeight) + "px";
     }
     toolbar.getRootNode().addEventListener("pointerdown", event => {
       if (!menu.hidden && !bar.contains(event.target)) settings(false);
