@@ -14,10 +14,65 @@ export async function checkTouchScroll(page, inspect) {
     await page.waitForTimeout(100);
   };
   await page.keyboard.press("a");
+  const viewport = () => page.evaluate(() => ({
+    scale: visualViewport.scale, x: visualViewport.offsetLeft, y: visualViewport.offsetTop,
+    width: visualViewport.width, height: visualViewport.height,
+  }));
+  // CDP scales touch coordinates on dispatch. Keep the finger positions
+  // in screen pixels as Chrome updates the visual viewport each frame.
+  const pinch = async (start, step) => {
+    for (let i = 0; i <= 8; i++) {
+      const { scale } = await viewport();
+      const radius = start + step * i;
+      await touch(i ? "touchMove" : "touchStart",
+        [(550 - radius) / scale, 350 / scale], [(550 + radius) / scale, 350 / scale]);
+      await page.waitForTimeout(45);
+    }
+    await touch("touchEnd");
+    await page.waitForTimeout(200);
+  };
   await touch("touchStart", [300, 350]);
   await touch("touchMove", [500, 350]);
   await touch("touchEnd");
   assert.deepEqual(await ink([400,350]), [true]);
+  await page.keyboard.press("z");
+  await touch("touchStart", [500, 320]);
+  await touch("touchMove", [720, 320]);
+  await touch("touchEnd");
+  await page.keyboard.press("a");
+  assert.deepEqual(await ink([610,320]), [true]);
+  const toolbar = await inspect(".vb-toolbar");
+  await pinch(100, 16);
+  const zoom = await viewport();
+  assert.ok(zoom.scale > 1.5, JSON.stringify(zoom));
+  const controls = await inspect(".vb-toolbar");
+  assert.ok(controls.left >= zoom.x && controls.right <= zoom.x + zoom.width &&
+    controls.top >= zoom.y && controls.bottom <= zoom.y + zoom.height);
+  assert.ok(Math.abs(controls.width * zoom.scale - toolbar.width) < 1);
+  assert.deepEqual(await ink([400,350]), [true]);
+  await touch("touchStart", [380 - zoom.x, 380 - zoom.y]);
+  await touch("touchMove", [480 - zoom.x, 380 - zoom.y]);
+  await touch("touchEnd");
+  assert.deepEqual(await ink([400,350], [400,380]), [true,true], "draw under the finger while zoomed");
+  await pan(400 - zoom.x, 335 - zoom.y, 30);
+  assert.deepEqual(await ink([400,320], [400,350], [400,380]), [true,true,false], "both strokes track the panel");
+  assert.deepEqual(await ink([500,290], [610,305], [720,320]), [true,true,true], "only the arrow tail scrolls");
+  await touch("touchStart", [710 - zoom.x, 340 - zoom.y], [760 - zoom.x, 340 - zoom.y]);
+  await touch("touchMove", [660 - zoom.x, 340 - zoom.y], [710 - zoom.x, 340 - zoom.y]);
+  await touch("touchEnd");
+  await page.waitForTimeout(300);
+  assert.ok((await viewport()).x > zoom.x, "pan horizontally across a zoomed page");
+  await pinch(250, -25);
+  assert.equal((await viewport()).scale, 1);
+  assert.equal(await page.locator("main").evaluate(node => node.scrollTop), 30);
+  assert.deepEqual(await ink([400,320], [400,350]), [true,true], "zooming back preserves both anchors");
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await ink([400,320], [400,350]), [true,false], "pinch adds no undo entries");
+  assert.deepEqual(await ink([610,305]), [true]);
+  await page.keyboard.press("Control+z");
+  await pan(400, 320, -30);
+  assert.deepEqual(await ink([400,350]), [true]);
+  console.log("PASS pinch in and out, zoomed finger drawing, toolbar bounds and anchored scrolling");
   // Put the second finger down after the first has already drawn a draft.
   await touch("touchStart", [320, 390]);
   await touch("touchMove", [350, 390]);

@@ -574,7 +574,7 @@
     ".vb-assistant-overlay{position:absolute;pointer-events:none}",
     ".vb-assistant-overlay img{display:block;width:100%;height:100%;pointer-events:none;user-select:none}",
     ".vb-assistant-overlay-label{position:absolute;left:4px;bottom:4px;max-width:calc(100% - 8px);padding:3px 5px;border-radius:5px;background:rgba(17,17,19,.88);color:#fafafa;font:600 10px/1.25 Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}",
-    ".vb-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none;touch-action:none}",
+    ".vb-canvas{position:fixed;inset:0;z-index:1;width:100vw;height:100vh;pointer-events:none;touch-action:pinch-zoom}",
     ".vb-select-hover{position:fixed;inset:0;z-index:2;width:100vw;height:100vh;pointer-events:none}.vb-select-hover[hidden]{display:none}",
     ".vb-resize-handles{position:fixed;inset:0;z-index:3;pointer-events:none}.vb-resize-handles[hidden],.vb-resize-handle[hidden]{display:none}.vb-resize-handle{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;pointer-events:auto;touch-action:none;cursor:pointer;transform:translate(-50%,-50%)}.vb-resize-handle::after{content:'';width:8px;height:8px;border:2px solid var(--vb-selection-color);border-radius:2px;background:transparent;box-sizing:border-box}.vb-resize-handle:hover::after,.vb-resize-handle:focus-visible::after{outline:1px solid var(--vb-selection-color);outline-offset:2px}.vb-resize-handle:focus-visible{outline:2px solid var(--vb-selection-color);outline-offset:-2px}.vb-resize-handle:active::after{outline:2px solid var(--vb-selection-color)}@media(pointer:coarse){.vb-resize-handle{width:44px;height:44px}.vb-resize-handle::after{width:12px;height:12px}}",
     ".vb-proposal-layer{position:fixed;inset:0;z-index:2;pointer-events:none}",
@@ -842,8 +842,25 @@
     labeledControl({ className: "vb-action", attributes: "data-action='css' title='Open CSS draft editor for selected component' aria-label='Open CSS draft editor for selected component'", icon: "css", label: "CSS" }),
     "</div>",
   ].join("");
-  shadow.append(toolbar);
-  const videoControls = globalThis.__VIBINK_VIDEO__.create({ toolbar, state, send, showToast,
+  // Keep the controls in screen space. The canvas, hit testing, and all
+  // annotation geometry stay in the page's layout viewport coordinates.
+  const controlsLayer = document.createElement("div");
+  controlsLayer.style.cssText = "position:fixed;inset:0;pointer-events:none;transform-origin:0 0;z-index:4";
+  shadow.append(controlsLayer);
+  controlsLayer.append(toolbar);
+  function syncControlZoom() {
+    const { scale, offsetLeft, offsetTop } = visualViewport;
+    controlsLayer.style.transform = scale === 1 ? "" :
+      `translate(${offsetLeft}px,${offsetTop}px) scale(${1 / scale})`;
+  }
+  function controlRect(element) {
+    const rect = element.getBoundingClientRect();
+    const { scale, offsetLeft, offsetTop } = visualViewport;
+    if (scale === 1) return rect;
+    return new DOMRect((rect.left - offsetLeft) * scale, (rect.top - offsetTop) * scale,
+      rect.width * scale, rect.height * scale);
+  }
+  const videoControls = globalThis.__VIBINK_VIDEO__.create({ toolbar, state, send, showToast, controlRect,
     toggleArea: () => walkthrough?.toggleRecording(), shortcuts: () => walkthrough?.shortcuts() });
   for (const button of toolbar.querySelectorAll("[data-tool]")) {
     const key = TOOL_META[button.dataset.tool].shortcut;
@@ -994,7 +1011,7 @@
     return r*.299+g*.587+b*.114>150 ? "#17111f" : "#ffffff";
   };
   colorPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-color-bucket' aria-hidden='true'>${iconSvg("bucket")}</span><input class='vb-color-hex' aria-label='Custom hex color' type='text' maxlength='7' value='#a78bfa' spellcheck='false' autocomplete='off' pattern='#[0-9a-fA-F]{6}'><button type='button' class='vb-panel-close' data-panel-close='color' aria-label='Close annotation colors'>${iconSvg("close")}</button></div><div class='vb-panel-body'><div class='vb-palette'>${annotationColors.map((color) => `<button type='button' data-annotation-color='${color}' aria-label='Use ${color}' aria-pressed='false' title='${color}' style='background:${color};color:${swatchInk(color)}'>${iconSvg("bucket")}</button>`).join("")}</div></div>`;
-  shadow.append(colorPanel);
+  controlsLayer.append(colorPanel);
   const thicknessControl = document.createElement("label");
   thicknessControl.className = "vb-thickness";
   thicknessControl.innerHTML = "<input class='vb-thickness-input' type='range' min='1' max='32' step='1' aria-label='Stroke thickness'>";
@@ -1006,13 +1023,13 @@
   shapePanel.hidden = true;
   shapePanel.setAttribute("aria-label", "Shape options");
   shapePanel.innerHTML = [["rectangle", "Rectangle", "squareRectangle"], ["rounded", "Rounded rectangle", "roundedRectangle"], ["circle", "Circle", "circle"]].map(([value, label, icon]) => `<button type='button' class='vb-action' data-shape='${value}' title='${label}' aria-label='${label}' aria-pressed='${value === shapeVariant}'>${iconSvg(icon)}</button>`).join("");
-  shadow.append(shapePanel);
+  controlsLayer.append(shapePanel);
   const selectButton = toolbar.querySelector("[data-tool='select']");
   const selectPanel = document.createElement("section");
   selectPanel.className = "vb-panel vb-select-options"; selectPanel.id = `vibink-select-${randomUuid()}`; selectPanel.hidden = true;
   selectPanel.setAttribute("aria-label", "Selection options");
   selectPanel.innerHTML = `<div class='vb-panel-head'><span class='vb-panel-title'>Select</span><button type='button' class='vb-panel-close' data-panel-close='select' aria-label='Close selection options'>${iconSvg("close")}</button></div><button type='button' class='vb-stylus-setting' data-action='stylus' aria-label='Separate pen tool' aria-pressed='false'><span>Separate pen tool</span><span class='vb-setting-switch' aria-hidden='true'></span></button>`;
-  shadow.append(selectPanel);
+  controlsLayer.append(selectPanel);
   selectButton.setAttribute("aria-controls",selectPanel.id); selectButton.setAttribute("aria-expanded","false");
   selectButton.title = "Select (V) · click again or hold for pen options";
   selectButton.insertAdjacentHTML("beforeend","<span class='vb-dropdown-caret' aria-hidden='true'></span>");
@@ -1046,7 +1063,7 @@
     "<p class='vb-panel-note' data-review-scope hidden>Visual approval does not authorize source edits.</p>",
     "</div>",
   ].join("");
-  shadow.append(feedbackPanel);
+  controlsLayer.append(feedbackPanel);
 
   const proposalFrame = document.createElement("div");
   proposalFrame.className = "vb-proposal";
@@ -1084,12 +1101,12 @@
     "<div class='vb-css-actions'><button type='button' data-css-action='reset'>Reset</button><button type='button' data-css-action='cancel'>Cancel</button><button type='button' data-css-action='submit'>Send to agent</button></div>",
     "</div>",
   ].join("");
-  shadow.append(cssPanel);
+  controlsLayer.append(cssPanel);
 
   const toast = document.createElement("div");
   toast.className = "vb-toast";
   toast.setAttribute("role", "status");
-  shadow.append(toast);
+  controlsLayer.append(toast);
 
   const textEditor = document.createElement("input");
   textEditor.className = "vb-text-editor";
@@ -1145,7 +1162,7 @@
   let strokeRenderFrame = null;
   let arrowFrame = null;
   let pendingViewportInvalidation = false;
-  let lastViewportFingerprint = `${window.innerWidth}x${window.innerHeight}:${Math.round(window.scrollX)}:${Math.round(window.scrollY)}`;
+  let lastViewportFingerprint = viewportFingerprint();
   let overlayIntegrityFailures = 0;
   let cssDraftPublishTimer = null;
   let temporarySelectTool = null;
@@ -1174,7 +1191,7 @@
 
   function positionPanel(panel) {
     if (!panel || panel.hidden) return;
-    const toolbarRect = toolbar.getBoundingClientRect();
+    const toolbarRect = controlRect(toolbar);
     const width = Math.min(panel.offsetWidth || 310, Math.max(220, window.innerWidth - 16));
     const left = toolbarRect.left >= width + 12
       ? toolbarRect.left - width - 8
@@ -1182,8 +1199,8 @@
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, Math.min(window.innerHeight - (panel.offsetHeight || 200) - 8, toolbarRect.top)) + "px";
     if (panel === colorPanel) {
-      const panelRect = panel.getBoundingClientRect();
-      const trigger = colorButton.getBoundingClientRect();
+      const panelRect = controlRect(panel);
+      const trigger = controlRect(colorButton);
       if (panelRect.right > toolbarRect.left && panelRect.left < toolbarRect.right) {
         if (trigger.bottom + panelRect.height + 16 <= window.innerHeight) panel.style.top = `${trigger.bottom + 8}px`;
         else if (trigger.top - panelRect.height >= 16) panel.style.top = `${trigger.top - panelRect.height - 8}px`;
@@ -1356,7 +1373,8 @@
   }
 
   function viewportFingerprint() {
-    return `${window.innerWidth}x${window.innerHeight}:${Math.round(window.scrollX)}:${Math.round(window.scrollY)}`;
+    const { scale, offsetLeft, offsetTop } = visualViewport;
+    return `${window.innerWidth}x${window.innerHeight}:${Math.round(window.scrollX)}:${Math.round(window.scrollY)}:${scale}:${offsetLeft}:${offsetTop}`;
   }
 
   function eventFromOverlayChrome(event) {
@@ -3396,14 +3414,18 @@
     }, { capture: true, passive: false });
   }
 
-  // The ink canvas has touch-action:none before the first finger lands.
-  // Chrome can't hand that gesture back to native scrolling mid-stroke.
+  // Chrome scales the page and its fixed ink canvas together. Leave pinch
+  // enabled from the first contact, while routing parallel drags to panels.
   // Use the two contacts on this canvas only (never toolbar or camera drags).
   function touchCenter(touches) {
     return {
       x: Math.round((touches[0].clientX + touches[1].clientX) / 2),
       y: Math.round((touches[0].clientY + touches[1].clientY) / 2),
     };
+  }
+
+  function touchSpan(touches) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
   }
 
   function scrollChain({ x, y }) {
@@ -3426,7 +3448,6 @@
 
   canvas.addEventListener("touchstart", event => {
     if (!event.isTrusted || !state.enabled || state.tool === "hand" || penPreviewTool || stylusDrawing) return;
-    event.preventDefault();
     event.stopPropagation();
     if (event.targetTouches.length !== 2 || drawingPointerId === null || !drawingWithTouch) return;
     const before = state.draft?.beforeErase;
@@ -3438,16 +3459,29 @@
     }
     cancelActivePointerGesture();
     const center = touchCenter(event.targetTouches);
-    touchPan = { center, chain: scrollChain(center) };
-    updateInputMode("TOUCH · SCROLL");
-  }, { passive: false });
+    touchPan = { center, span: touchSpan(event.targetTouches), scale: visualViewport.scale };
+  }, { passive: true });
 
   canvas.addEventListener("touchmove", event => {
     if (!event.isTrusted || !touchPan || !state.enabled || event.targetTouches.length !== 2) return;
-    event.preventDefault();
     event.stopPropagation();
     const center = touchCenter(event.targetTouches);
     let dx = touchPan.center.x - center.x, dy = touchPan.center.y - center.y;
+    if (!touchPan.mode) {
+      // Choose once, after a few screen pixels of movement. Cancelling
+      // Chrome's first drag also cancels its pinch recognizer for this gesture.
+      const spread = Math.abs(touchSpan(event.targetTouches) - touchPan.span);
+      const travel = Math.hypot(dx, dy);
+      if (Math.max(spread, travel) * touchPan.scale < 4) return;
+      touchPan.mode = spread > travel ? "zoom" : "scroll";
+      updateInputMode(touchPan.mode === "zoom" ? "TOUCH · ZOOM" : "TOUCH · SCROLL");
+      if (touchPan.mode === "scroll") touchPan.chain = scrollChain(touchPan.center);
+    }
+    if (touchPan.mode === "zoom") return;
+    // Only Chrome can pan the magnified visual viewport across a page
+    // with no layout overflow. Keep nested scrolling under the fingers.
+    if (touchPan.scale > 1 && touchPan.chain.every(entry => entry.node === document.scrollingElement)) return;
+    if (event.cancelable) event.preventDefault();
     touchPan.center = center;
     for (const { node, horizontal, vertical, chainX, chainY } of touchPan.chain) {
       if (!node.isConnected || !((horizontal && dx) || (vertical && dy))) continue;
@@ -3792,6 +3826,18 @@
   }
 
   const grip = toolbar.querySelector(".vb-grip");
+  function controlDragOrigin(element, event) {
+    const rect = controlRect(element);
+    const { scale, offsetLeft, offsetTop } = visualViewport;
+    return { dx: (event.clientX - offsetLeft) * scale - rect.left, dy: (event.clientY - offsetTop) * scale - rect.top };
+  }
+  function moveControl(element, event, origin) {
+    const { scale, offsetLeft, offsetTop } = visualViewport;
+    const x = (event.clientX - offsetLeft) * scale - origin.dx;
+    const y = (event.clientY - offsetTop) * scale - origin.dy;
+    element.style.left = Math.max(4, Math.min(innerWidth - element.offsetWidth - 4, x)) + "px";
+    element.style.top = Math.max(4, Math.min(innerHeight - element.offsetHeight - 4, y)) + "px";
+  }
   installHoldControl(selectButton, {
     duration:500,visualDelay:180,canHold:()=>state.enabled,
     onHold:()=>{selectOverlayTool("select");setSelectPanel(true);},
@@ -3801,15 +3847,14 @@
   grip.addEventListener("pointerdown",event=>{
     if(!event.isTrusted || event.button!==0 || !state.enabled)return;
     event.preventDefault();suppressLogoClick=false;
-    const rect=toolbar.getBoundingClientRect();
-    drag={dx:event.clientX-rect.left,dy:event.clientY-rect.top,x:event.clientX,y:event.clientY,pointerId:event.pointerId,moved:false};
+    drag={...controlDragOrigin(toolbar,event),x:event.clientX,y:event.clientY,pointerId:event.pointerId,moved:false};
     grip.setPointerCapture(event.pointerId);grip.dataset.dragging="true";
   });
   function finishLogoDrag() {
     const finished=drag;drag=null;grip.dataset.dragging="false";
     if(finished?.moved)suppressLogoClick=true;
     if(finished && grip.hasPointerCapture(finished.pointerId))grip.releasePointerCapture(finished.pointerId);
-    if(finished?.moved){const rect=toolbar.getBoundingClientRect();void chrome.storage.local.set({[STORAGE_POSITION]:{left:rect.left,top:rect.top}});}
+    if(finished?.moved){const rect=controlRect(toolbar);void chrome.storage.local.set({[STORAGE_POSITION]:{left:rect.left,top:rect.top}});}
   }
   window.addEventListener("pointerup",event=>{if(drag?.pointerId===event.pointerId)finishLogoDrag();},true);
   grip.addEventListener("pointercancel",()=>{suppressLogoClick=true;finishLogoDrag();});
@@ -3847,10 +3892,7 @@
     if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
     if(event.clientX===drag.x && event.clientY===drag.y)return;
     drag.moved=true;
-    const left = Math.max(4, Math.min(window.innerWidth - toolbar.offsetWidth - 4, event.clientX - drag.dx));
-    const top = Math.max(4, Math.min(window.innerHeight - toolbar.offsetHeight - 4, event.clientY - drag.dy));
-    toolbar.style.left = left + "px";
-    toolbar.style.top = top + "px";
+    moveControl(toolbar, event, drag);
     toolbar.style.right = "auto";
     positionPanel(feedbackPanel);
     positionPanel(cssPanel);
@@ -3865,15 +3907,13 @@
     let panelDrag = null;
     handle.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest?.("button,input,select")) return;
-      const rect = panel.getBoundingClientRect();
-      panelDrag = { dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+      panelDrag = controlDragOrigin(panel, event);
       handle.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
     handle.addEventListener("pointermove", (event) => {
       if (!panelDrag || !handle.hasPointerCapture(event.pointerId)) return;
-      panel.style.left = Math.max(4, Math.min(window.innerWidth - panel.offsetWidth - 4, event.clientX - panelDrag.dx)) + "px";
-      panel.style.top = Math.max(4, Math.min(window.innerHeight - panel.offsetHeight - 4, event.clientY - panelDrag.dy)) + "px";
+      moveControl(panel, event, panelDrag);
     });
     const finish = (event) => {
       panelDrag = null;
@@ -4358,6 +4398,7 @@
       overlayIntegrityFailures = 0;
       lastViewportFingerprint = viewportFingerprint();
       pendingViewportInvalidation = false;
+      syncControlZoom();
       resizeCanvas();
       updateToolUi();
       void videoControls.refresh();
@@ -4544,6 +4585,7 @@
   }
 
   function handleViewportResize() {
+    syncControlZoom();
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     if (canvas.width !== Math.round(innerWidth * ratio) || canvas.height !== Math.round(innerHeight * ratio)
         || canvas.style.width !== innerWidth + "px") resizeCanvas();
@@ -4554,13 +4596,8 @@
   document.addEventListener("scroll", handleCapturedScroll, { capture: true, passive: true });
   visualViewport?.addEventListener("resize", handleViewportResize, { passive: true });
   visualViewport?.addEventListener("scroll", () => {
-    if (drawingPointerId !== null) {
-      pendingViewportInvalidation = true;
-      return;
-    }
+    syncControlZoom();
     requestViewportInvalidation();
-    refreshSelectedTarget();
-    render();
   }, { passive: true });
   const handleNavigationChange = () => {
     const revision = state.contextRevision;
@@ -4699,7 +4736,7 @@
       advanceContext();
       schedulePublish();
     }
-    const rect=toolbar.getBoundingClientRect();
+    const rect=controlRect(toolbar);
     if(rect.right>innerWidth || rect.bottom>innerHeight || rect.left<0 || rect.top<0) {
       toolbar.style.left=Math.max(4,Math.min(innerWidth-toolbar.offsetWidth-4,rect.left))+"px";
       toolbar.style.top=Math.max(4,Math.min(innerHeight-toolbar.offsetHeight-4,rect.top))+"px";
