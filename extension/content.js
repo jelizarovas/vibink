@@ -1478,12 +1478,14 @@
   }
 
   function syncCanvasHitTesting() {
-    const mouseWantsInk = state.enabled && state.tool !== "hand" && lastPointerType === "mouse" && !withinPenCompatibilityWindow();
+    // A finger has no hover event. The canvas must already own touch-action
+    // before pointerdown, including the first contact after the pen leaves.
+    const toolWantsInput = state.enabled && state.tool !== "hand";
     const penTipDown = state.enabled && (stylusDrawing || (lastPointerType === "pen" && drawingPointerId !== null));
     // Keep the canvas under the pen between strokes, even when the pen is
     // stationary. A timer would expose the page's :hover and native tooltips.
     const capturePen = state.enabled && (penPreviewTool !== null || penTipDown);
-    const captureInk = mouseWantsInk || capturePen;
+    const captureInk = toolWantsInput || capturePen;
     canvas.style.pointerEvents = captureInk ? "auto" : "none";
     canvas.style.cursor = captureInk
       ? (capturePen ? "none" : state.tool === "select" || shiftSelectionActive ? "pointer" : "default")
@@ -1545,11 +1547,10 @@
       return;
     }
     if (event.pointerType === "touch") {
-      if (stylusDrawing) return;
+      if (stylusDrawing || (penPreviewTool && state.tool !== "hand")) return;
       lastPointerType = "touch";
       leavePenSurface();
-      syncCanvasHitTesting();
-      updateInputMode("TOUCH · PAGE");
+      updateInputMode(state.tool === "hand" ? "TOUCH · PAGE" : "TOUCH · " + state.tool.toUpperCase());
       return;
     }
     if (isCompatibilityMouse(event)) return;
@@ -2982,8 +2983,7 @@
     if (eventFromOverlayChrome(event)) return;
     updatePointerAffordance(event);
     if (event.pointerType === "touch") {
-      suppressTouchDuringPenStroke(event);
-      return;
+      if (suppressTouchDuringPenStroke(event) || penPreviewTool || !event.isPrimary || state.tool === "hand") return;
     }
     if (isCompatibilityMouse(event)) return;
     if (!state.enabled) return;
@@ -3079,7 +3079,7 @@
     // changes for every high-frequency hardware sample.
     if (drawingPointerId !== event.pointerId || !state.draft?.points) updatePointerAffordance(event);
     else if (event.pointerType === "pen") movePenCursor(event);
-    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
+    if (event.pointerType === "touch" && drawingPointerId !== event.pointerId) {
       suppressTouchDuringPenStroke(event);
       return;
     }
@@ -3212,7 +3212,7 @@
   window.addEventListener("pointerup", (event) => {
     if (!event.isTrusted) return;
     if (videoControls.dragging(event.pointerId)) return;
-    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
+    if (event.pointerType === "touch" && drawingPointerId !== event.pointerId) {
       suppressTouchDuringPenStroke(event);
       return;
     }
@@ -3293,7 +3293,7 @@
 
   function interruptActiveStroke(event) {
     if (!event.isTrusted) return;
-    if (event.pointerType === "touch" && !(state.draft?.resizeHandle && drawingPointerId === event.pointerId)) {
+    if (event.pointerType === "touch" && drawingPointerId !== event.pointerId) {
       suppressTouchDuringPenStroke(event);
       return;
     }

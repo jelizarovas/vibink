@@ -356,7 +356,8 @@ try {
     await save(gallery,"normal.webm");
     await gallery.screenshot({path:join(dir,"gallery.png")});
     const seek = async view => view.locator("#player").evaluate(async video => {
-      if (!video.readyState) await new Promise(r => video.onloadedmetadata = r);
+      if (!video.readyState) await new Promise(r => video.addEventListener("loadedmetadata", r, {once:true}));
+      if (video.hidden || video.error) return false;
       if (!Number.isFinite(video.duration)) return false;
       const target = video.duration * .6;
       video.currentTime = target;
@@ -441,7 +442,22 @@ try {
       throw error;
     });
     assert.equal(await recovered.locator("#list button").count(), 2);
+    assert.ok(await seek(recovered), "recovered recording has a seekable timeline");
     await save(recovered,"interrupted.webm");
+    // Simulate Chrome rejecting a worker-prepared playback copy. The
+    // Gallery should retry the intact original once without a user action.
+    await recovered.evaluate(() => {
+      const create = URL.createObjectURL.bind(URL);
+      window.attempts = 0;
+      URL.createObjectURL = blob => create(++window.attempts === 1 ? new Blob(["invalid"]) : blob);
+      document.querySelector("#list button").click();
+    });
+    await recovered.waitForFunction(() => {
+      const video = document.querySelector("#player");
+      return window.attempts === 2 && !video.hidden && video.videoWidth && !video.error;
+    }, null, {timeout:10000});
+    assert.equal(await recovered.locator("#notice").textContent(), "");
+    console.log("PASS automatic playback fallback to original");
     console.log("PASS interrupted file recovered",dir);
   }
   if (inkOnly) await checkInk();

@@ -8,6 +8,17 @@ export async function checkPenHover(page, inspect) {
     force: buttons ? 0.5 : 0,
   });
   const tip = ".vb-pen-cursor";
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: x === undefined ? [] : [{ x, y }],
+  });
+  const stroke = async y => {
+    await touch("touchStart", 630, y);
+    await touch("touchMove", 690, y);
+    await touch("touchMove", 750, y);
+    await touch("touchEnd");
+    return inspect(".vb-canvas", [[650, y], [720, y]]);
+  };
   await page.evaluate(() => {
     const menu = document.createElement("button");
     menu.id = "hover-menu";
@@ -20,6 +31,9 @@ export async function checkPenHover(page, inspect) {
   });
   const menu = page.locator("#hover-menu");
   await page.keyboard.press("a");
+  assert.deepEqual(await stroke(540), [true, true], "touch draws before any pen is detected");
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await inspect(".vb-canvas", [[650,540], [720,540]]), [false, false]);
   await page.keyboard.press("c"); // Start with the page exposed and the stylus set to pen.
   await pen(370);
   await pen(400);
@@ -48,14 +62,20 @@ export async function checkPenHover(page, inspect) {
   assert.equal(await inspect(tip, "data-open"), "false", "the toolbar stays accessible");
   await pen(400);
   assert.equal(await inspect(tip, "data-open"), "true");
+  assert.deepEqual(await stroke(550), [false, false], "a nearby pen prevents palm ink");
   await pen(-5);
   assert.equal(await inspect(tip, "data-open"), "false");
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 420, y: 480 }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  assert.deepEqual(await stroke(560), [true, true], "touch resumes immediately after pen exit");
+  await page.keyboard.press("d");
+  await touch("touchStart", 690, 560);
+  await touch("touchEnd");
+  assert.deepEqual(await inspect(".vb-canvas", [[650,560], [720,560]]), [false, false]);
+  await page.keyboard.press("c");
+  await touch("touchStart", 420, 480);
+  await touch("touchEnd");
   await page.waitForFunction(() => document.querySelector("#hover-menu").dataset.clicked === "yes", null, { timeout: 2000 });
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await menu.evaluate(node => node.remove());
   await cdp.detach();
-  console.log("PASS stylus hover, live brush preview and native touch after pen exit");
+  console.log("PASS stylus hover, live brush preview, finger drawing, erasing and native touch in Interact");
 }
