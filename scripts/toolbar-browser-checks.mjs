@@ -46,7 +46,7 @@ export async function runToolbarChecks({ page, cdp, tool, snapshot, clickShadow,
     });
     assert.equal(rows.eraser.y, rows.color.y); assert.equal(rows.eraser.width, rows.color.width);
     assert.ok(rows.record.y > rows.info.y); assert.equal(rows.record.width,rows.info.width);
-    assert.ok(rows.color.x < rows.eraser.x); assert.ok(rows.info.x<rows.record.x);
+    assert.ok(rows.color.x < rows.eraser.x); assert.equal(rows.info.x, rows.record.x);
     const dimensions = await toolbar(function () {
       const box = this.getBoundingClientRect();
       return { coarse: matchMedia("(pointer:coarse)").matches, width: box.width, left: box.left, right: box.right,

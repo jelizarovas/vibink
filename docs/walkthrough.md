@@ -1,6 +1,6 @@
 # Walkthrough intake
 
-Opening the toolbar starts **Share view** automatically. Sharing follows toolbar visibility: hide the toolbar to stop, reopen it to resume. There is no separate sharing toggle. Record area keeps its 24px icon, small label, tooltip and keyboard access.
+Opening the toolbar starts **Share view** automatically. Sharing follows toolbar visibility: hide the toolbar to stop, reopen it to resume. There is no separate sharing toggle. The Record button supports both area GIFs and tab reviews.
 
 Open the toolbar on the intended tab. Your agent can then request fresh still views with `vibink_get_view` as needed, during ordinary development as well as walkthroughs; this does not continuously capture frames or record video. Sharing lasts while the toolbar is open and the paired session is live (eight hours). Same-tab, same-origin reloads restore an enabled toolbar and start fresh page context; pairing survives, but old drawings, area coordinates, captures and spatial feedback are cleared. Explicit Close/Hide stays off across reloads, and navigation to another origin requires a fresh extension click. Hot DOM replacement keeps an enabled toolbar open while invalidating stale geometry. SPA navigation also invalidates spatial context. Switching tabs prevents capture of the wrong tab. The toolbar no longer has a separate Capture button; your agent retrieves screenshots through Share view. Images are not redacted; avoid sharing sensitive pages. Issue evidence is saved privately only when you ask your agent to record an issue. Explicit delegation exports are described below. Nothing is published automatically.
 
@@ -18,7 +18,7 @@ Narrate each issue in Codex. Select a component or drag an area, add marks, and 
 
 ## Area GIFs
 
-Drag an area using Select, then choose **Record area**. The control switches to **Stop GIF**. You can also use the actual **~** character on your keyboard: tap to start, tap again to stop; hold for at least 300 ms to record until release. The shortcut activates the area-recording flow even when another tool was selected. Without an area it selects the selection tool and explains what to do; it never falls back to whole-page recording.
+Tap **Record** or **R**, drag an area using Select, then tap again to start the GIF. The control switches to **Stop**. Hold **Record** or **R** for a [tab review](narrated-reviews.md) instead. You can also use the actual **~** character on your keyboard: tap to start, tap again to stop; hold for at least 300 ms to record until release. The shortcut activates the area-recording flow even when another tool was selected. Without an area it selects the selection tool and explains what to do; it never falls back to whole-page recording.
 
 The shortcut is enabled only during sharing. It ignores repeats, composition, Ctrl/Alt/Meta combinations, and editable fields (including shadow-root controls). It accepts the resulting tilde or backtick character rather than a US keyboard scan code. Layouts that produce a dead key can use the button; disable the shortcut in the extension popup’s Settings when it conflicts with the app. Focus loss, tab hiding and the ten-second limit stop recording. No audio is requested or recorded.
 

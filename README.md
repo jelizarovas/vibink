@@ -10,7 +10,7 @@ Vibink is local-first. It does not add voice to a website, and it is not embedde
 
 ## Use Vibink without a bridge
 
-On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or use **Record** for a longer screen review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
+On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or hold **Record** for a longer tab review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
 
 Reopen the local toolbar after a page reload. Starting a shared toolbar clears local marks. To keep a copy, download the selected area first. A screen recording continues in its own window until you stop it.
 
@@ -37,7 +37,7 @@ The extension uses Chrome's temporary `activeTab` grant to inject Vibink only af
 
 ## Record a narrated review
 
-Use the arrow next to **Record** to choose Mic or Camera. Press **Record**, choose a surface, then pause, resume or stop on the toolbar. Open **Gallery** to scrub through your WebM or download it for Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
+Use the arrow next to **Record** to choose Mic or Camera. Tap **Record** or **R** for a selected-area GIF. Hold either for half a second to record the active tab. Press **R** to pause or resume, then choose **Stop**. Shift-hold the button to choose another surface. Open **Gallery** to scrub through your WebM or download it for Astra. See [recording, recovery and privacy](docs/narrated-reviews.md).
 
 Your marks follow the page or nested scrolling component. With **Z** (Arrow), drag from one component to another. Each end follows its own component as you scroll or resize. Other marks clear when the viewport size changes. Navigation and closing the overlay clear the drawing. Use these two keyboard rows outside text fields.
 
@@ -215,7 +215,7 @@ Use this flow to collect a batch of issues while navigating an app, then review 
 
 1. Opening the toolbar starts **Share view** automatically. Codex can retrieve fresh screenshots as needed without repeated Capture clicks or a two-minute sharing timeout. Hide the toolbar to stop sharing and reopen it to resume; there is no separate sharing button. A full navigation/reload, closing the overlay, or session expiry stops sharing; SPA navigation invalidates old marks while sharing continues.
 2. Select a component or area, add annotations, and narrate the concern and desired result in Codex. Ask Codex to record the issue. A successful save preserves the screenshot, route, selection, annotations and description, then clears those exact marks for the next issue. A failed save preserves your marks. Saving does not mean the issue has been implemented.
-3. To demonstrate motion, select an area and choose **Record area / Stop GIF**. During sharing, tap tilde or backtick to toggle recording, or hold for at least 300 ms and release to stop. The shortcut activates recording from other tools, ignores editable fields and key repeat, and requires an area. A discoverable button remains available for keyboard conflicts or dead-key layouts.
+3. To demonstrate motion, select an area and choose **Record / Stop**. During sharing, tap tilde or backtick to toggle recording, or hold for at least 300 ms and release to stop. The shortcut activates recording from other tools, ignores editable fields and key repeat, and requires an area. A discoverable button remains available for keyboard conflicts or dead-key layouts.
 4. Ask Codex to list and review saved issues when the walkthrough is complete. Evidence stays privately under `%LOCALAPPDATA%\Vibink\walkthroughs` on Windows, outside the repository. GitHub issue creation, uploading media and implementation are separate actions.
 
 GIFs loop indefinitely, fit within **384 × 216**, and record approximately **8 fps** for up to **10 seconds**. A synthetic arrow shows the top-level mouse pointer; custom cursors, cross-origin iframe interiors and native menus are not faithfully reproduced. Save an issue before scrolling, resizing or navigating, which invalidates unsaved spatial evidence. No audio is recorded.

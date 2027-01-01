@@ -1,5 +1,6 @@
 import { isPrivateHostname } from "./shared-network.js";
 import "./compat.js";
+import "./camera-layout.js";
 import "./lifecycle.js";
 import { DEFAULT_BRIDGE_URL, TASK_DIRECTORY_URL } from "./config.js";
 import { createRecordingController } from "./recording-controller.js";
@@ -937,6 +938,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 // The recorder owns its media independently of worker suspension and pairing.
 const videoQueue = createSerialQueue();
+const CAMERA_LAYOUT_KEY = "vibink.cameraLayout";
 const videoControl = options => chrome.runtime.sendMessage({ type: "VIBINK_VIDEO_CONTROL", ...options });
 const engineUrl = () => chrome.runtime.getURL("video-engine.html");
 async function finishVideo(message, sender) {
@@ -966,7 +968,12 @@ async function videoCommand(message, sender) {
   if (action === "layout") {
     const { x, y, size } = message.layout || {};
     if (![x, y, size].every(Number.isFinite)) throw new Error("Invalid camera position.");
-    return videoControl({ action, tabId, layout: { x, y, size } });
+    const layout = globalThis.__VIBINK_CAMERA__.layout({ x, y, size });
+    const result = await videoControl({ action, tabId, layout });
+    if (result?.moved && message.save === true) {
+      await chrome.storage.local.set({ [CAMERA_LAYOUT_KEY]: layout });
+    }
+    return result;
   }
   if (action === "open") {
     const [existing] = await chrome.runtime.getContexts({ contextTypes: ["TAB"], documentUrls: [url] });
@@ -976,16 +983,27 @@ async function videoCommand(message, sender) {
     } else await chrome.tabs.create({ url });
     return { ok: true };
   }
+  const options = {};
   if (action === "start") {
+    const saved = (await chrome.storage.local.get(CAMERA_LAYOUT_KEY))[CAMERA_LAYOUT_KEY];
+    if (saved && [saved.x, saved.y, saved.size].every(Number.isFinite)) {
+      options.layout = globalThis.__VIBINK_CAMERA__.layout(saved);
+    }
     const [visible] = await chrome.tabs.query({ active: true, windowId: sender.tab.windowId });
     if (visible?.id !== tabId) throw new Error("Return to the recording tab.");
     const [existing] = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
     if (existing && existing.documentUrl !== engineUrl()) throw new Error("Finish the area recording first.");
+    if (message.chooseScreen === true) options.chooseScreen = true;
+    else {
+      try { options.streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }); }
+      catch { throw new Error("Click Vibink on this tab to grant access, then try again."); }
+      if (!options.streamId) throw new Error("Could not capture this tab.");
+    }
     if (!existing) await chrome.offscreen.createDocument({ url: "video-engine.html",
       reasons: ["DISPLAY_MEDIA", "USER_MEDIA", "WORKERS", "BLOBS"],
       justification: "Keep an explicitly started local screen review recording while you annotate." });
   }
-  return videoControl({ action, tabId, gallery, mic: message.mic === true, cam: message.cam === true })
+  return videoControl({ action, tabId, gallery, ...options, mic: message.mic === true, cam: message.cam === true })
     .catch(() => action === "status" ? { ok: true, phase: "Closed" } : { ok: false, error: "Recorder unavailable." });
 }
 

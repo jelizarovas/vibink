@@ -13,7 +13,7 @@ export async function runWalkthroughChecks({ page, cdp, tool, snapshot, clickSha
     const result = await cdp.send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: fn.toString(), returnByValue: true });
     assert.ok(!result.exceptionDetails, JSON.stringify(result.exceptionDetails)); return result.result.value;
   }
-  const iconState = async () => inspect("class", "vb-action-grid vb-walkthrough-controls", function () { return [...this.children].filter(button => button.dataset.action === "record-area").map((button) => {
+  const iconState = async () => inspect("class", "vb-action-grid vb-walkthrough-controls", function () { return [...this.querySelectorAll("[data-action=record-area]")].map((button) => {
     const icon = button.querySelector("svg"); const rect = icon?.getBoundingClientRect();
     return { label: button.getAttribute("aria-label"), title: button.title, pressed: button.getAttribute("aria-pressed"),
       ready: button.dataset.ready, width: rect?.width, height: rect?.height, text: button.textContent.trim(),

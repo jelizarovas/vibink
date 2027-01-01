@@ -79,14 +79,19 @@ async function start(message) {
   const s = session = { tabId: message.tabId, phase: "Starting", offset: 0, pending: 0, elapsed: 0,
     name: "Review-" + Date.now() + "-" + crypto.randomUUID() + ".webm" };
   try {
-    const display = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 24, max: 30 } }, audio: false,
-    });
+    const display = message.chooseScreen
+      ? await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 24, max: 30 } }, audio: false,
+      })
+      : await navigator.mediaDevices.getUserMedia({
+        video: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: message.streamId } }, audio: false,
+      });
     if (session !== s) { display.getTracks().forEach(t => t.stop()); return; }
     s.display = display;
     const [track] = display.getVideoTracks();
     track.onended = () => stop(s);
     s.mixer = createMixer(display, () => stop(s, "Processing interrupted. Check Gallery."));
+    if (message.layout) s.mixer.moveCamera(message.layout);
     await s.mixer.resume();
     if (track.readyState === "ended") return stop(s);
     for (const kind of ["mic", "cam"]) {
@@ -133,7 +138,7 @@ async function control(message) {
   } else if (s && ["Recording", "Paused"].includes(s.phase)) {
     if (action === "layout") {
       s.mixer.moveCamera(message.layout);
-      return { ok: true };
+      return { ok: true, moved: true };
     }
     if (action === "pause") {
       if (s.phase === "Recording") {
