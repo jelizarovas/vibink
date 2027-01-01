@@ -1130,6 +1130,8 @@
   let lastPublishedDrawing = false;
   let textAnchor = null;
   let drawingPointerId = null;
+  let drawingWithTouch = false;
+  let touchPan = null;
   let lineStartId = null;
   let shiftSelectionActive = false;
   let lastPointerType = "mouse";
@@ -1547,7 +1549,7 @@
       return;
     }
     if (event.pointerType === "touch") {
-      if (stylusDrawing || (penPreviewTool && state.tool !== "hand")) return;
+      if (touchPan || stylusDrawing || (penPreviewTool && state.tool !== "hand")) return;
       lastPointerType = "touch";
       leavePenSurface();
       updateInputMode(state.tool === "hand" ? "TOUCH · PAGE" : "TOUCH · " + state.tool.toUpperCase());
@@ -1667,6 +1669,13 @@
     const remaining = state.annotations.filter((annotation) => !annotationHitByEraser(annotation, point));
     if (remaining.length === state.annotations.length) return;
     if (!state.draft.historySaved) {
+      // A second finger can turn a live touch erase into a scroll. Keep
+      // the original undo and redo stacks, even when history is full.
+      if (drawingWithTouch) {
+        state.draft.beforeErase = {
+          annotations: state.annotations, history: state.history.slice(), redo: state.redo, lineStartId,
+        };
+      }
       addHistory();
       state.draft.historySaved = true;
     }
@@ -3009,6 +3018,7 @@
     event.stopImmediatePropagation();
     if (event.pointerType === "pen") stylusDrawing = true;
     drawingPointerId = event.pointerId;
+    drawingWithTouch = event.pointerType === "touch";
     syncCanvasHitTesting();
     try { canvas.setPointerCapture(event.pointerId); } catch { /* Window capture remains active. */ }
     state.sequence += 1;
@@ -3042,7 +3052,8 @@
       return;
     }
     if (pointerTool === "text") {
-      openTextEditor(point);
+      // Don't bring up the touch keyboard if this becomes a two-finger pan.
+      if (event.pointerType !== "touch") openTextEditor(point);
       return;
     }
     if (pointerTool === "pen" || pointerTool === "highlighter") {
@@ -3253,6 +3264,7 @@
       markPenActivity();
       stylusDrawing = false;
     }
+    if (!draft && state.tool === "text" && event.pointerType === "touch") openTextEditor(normalizedPoint(event));
     if (draft?.type === "eraser") {
       if (draft.changed) {
         state.sequence += 1;
@@ -3384,6 +3396,82 @@
     }, { capture: true, passive: false });
   }
 
+  // The ink canvas has touch-action:none before the first finger lands.
+  // Chrome can't hand that gesture back to native scrolling mid-stroke.
+  // Use the two contacts on this canvas only (never toolbar or camera drags).
+  function touchCenter(touches) {
+    return {
+      x: Math.round((touches[0].clientX + touches[1].clientX) / 2),
+      y: Math.round((touches[0].clientY + touches[1].clientY) / 2),
+    };
+  }
+
+  function scrollChain({ x, y }) {
+    const chain = [];
+    let node = deepestElementFromPoint(x, y);
+    while (node) {
+      const doc = node.ownerDocument;
+      const root = node === doc.scrollingElement;
+      const style = getComputedStyle(node);
+      const allows = overflow => root ? !["hidden", "clip"].includes(overflow) : /^(auto|scroll|overlay)$/.test(overflow);
+      const horizontal = allows(style.overflowX) && node.scrollWidth > node.clientWidth;
+      const vertical = allows(style.overflowY) && node.scrollHeight > node.clientHeight;
+      if (horizontal || vertical) {
+        chain.push({ node, horizontal, vertical, chainX: style.overscrollBehaviorX === "auto", chainY: style.overscrollBehaviorY === "auto" });
+      }
+      node = root ? doc.defaultView?.frameElement : node.assignedSlot || node.parentElement || node.getRootNode().host;
+    }
+    return chain;
+  }
+
+  canvas.addEventListener("touchstart", event => {
+    if (!event.isTrusted || !state.enabled || state.tool === "hand" || penPreviewTool || stylusDrawing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.targetTouches.length !== 2 || drawingPointerId === null || !drawingWithTouch) return;
+    const before = state.draft?.beforeErase;
+    if (before) {
+      state.annotations = before.annotations;
+      state.history = before.history;
+      state.redo = before.redo;
+      lineStartId = before.lineStartId;
+    }
+    cancelActivePointerGesture();
+    const center = touchCenter(event.targetTouches);
+    touchPan = { center, chain: scrollChain(center) };
+    updateInputMode("TOUCH · SCROLL");
+  }, { passive: false });
+
+  canvas.addEventListener("touchmove", event => {
+    if (!event.isTrusted || !touchPan || !state.enabled || event.targetTouches.length !== 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const center = touchCenter(event.targetTouches);
+    let dx = touchPan.center.x - center.x, dy = touchPan.center.y - center.y;
+    touchPan.center = center;
+    for (const { node, horizontal, vertical, chainX, chainY } of touchPan.chain) {
+      if (!node.isConnected || !((horizontal && dx) || (vertical && dy))) continue;
+      const left = node.scrollLeft, top = node.scrollTop;
+      node.scrollBy({ left: horizontal ? dx : 0, top: vertical ? dy : 0, behavior: "instant" });
+      // Only pass unused distance to the parent, respecting containment.
+      if (horizontal) dx = chainX ? dx - (node.scrollLeft - left) : 0;
+      if (vertical) dy = chainY ? dy - (node.scrollTop - top) : 0;
+      if (!dx && !dy) break;
+    }
+  }, { passive: false });
+
+  function finishTouchPan(event) {
+    if (!event.isTrusted || !touchPan) return;
+    if (event.targetTouches.length === 2) touchPan.center = touchCenter(event.targetTouches);
+    else if (event.targetTouches.length < 2) {
+      touchPan = null;
+      updateInputMode(state.tool === "hand" ? "TOUCH · PAGE" : "TOUCH · " + state.tool.toUpperCase());
+    }
+  }
+  canvas.addEventListener("touchend", finishTouchPan);
+  canvas.addEventListener("touchcancel", finishTouchPan);
+  window.addEventListener("blur", () => { touchPan = null; });
+
   textEditor.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -3458,6 +3546,7 @@
       if (!selectedAnnotations().length) return;
       event.preventDefault(); event.stopPropagation(); clearSelectionHover();
       drawingPointerId = event.pointerId;
+      drawingWithTouch = false;
       stylusDrawing = event.pointerType === "pen";
       state.draft = annotationTransform(event, {resizeHandle:button.dataset.resizeHandle});
       try { canvas.setPointerCapture(event.pointerId); } catch { /* Window listeners still complete the gesture. */ }
@@ -4227,6 +4316,7 @@
     }
     if (restoreOwner) clearViewportBoundState();
     state.enabled = Boolean(enabled);
+    touchPan = null;
     state.sequence += 1;
     if (state.enabled) {
       host.style.display = "block";

@@ -1,5 +1,81 @@
 import assert from "node:assert/strict";
 
+export async function checkTouchScroll(page, inspect) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+  });
+  const ink = (...points) => inspect(".vb-canvas", points);
+  const pan = async (x, y, dy) => {
+    await touch("touchStart", [x, y], [x + 60, y]);
+    await touch("touchMove", [x, y - dy], [x + 60, y - dy]);
+    await touch("touchEnd");
+    await page.waitForTimeout(100);
+  };
+  await page.keyboard.press("a");
+  await touch("touchStart", [300, 350]);
+  await touch("touchMove", [500, 350]);
+  await touch("touchEnd");
+  assert.deepEqual(await ink([400,350]), [true]);
+  // Put the second finger down after the first has already drawn a draft.
+  await touch("touchStart", [320, 390]);
+  await touch("touchMove", [350, 390]);
+  await touch("touchStart", [350, 390], [420, 390]);
+  await touch("touchMove", [350, 330], [420, 330]);
+  await touch("touchEnd");
+  await page.waitForTimeout(120);
+  assert.equal(await page.locator("main").evaluate(node => node.scrollTop), 60);
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.deepEqual(await ink([400,290], [400,350], [335,390], [335,330]), [true,false,false,false]);
+  assert.equal(await inspect('[data-tool="pen"]', "aria-pressed"), "true");
+  await pan(800, 510, 80);
+  assert.equal(await page.evaluate(() => scrollY), 80);
+  assert.deepEqual(await ink([400,210], [800,430], [800,510]), [true,false,false]);
+  await touch("touchStart", [750, 460]);
+  await touch("touchMove", [900, 460]);
+  await touch("touchEnd");
+  assert.deepEqual(await ink([810,460]), [true], "one finger draws again after scrolling");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("d");
+  await pan(400, 210, -60);
+  assert.deepEqual(await ink([400,270]), [true], "panning with Eraser does not erase");
+  await page.keyboard.press("Control+Shift+z");
+  assert.deepEqual(await ink([810,460]), [true], "scrolling preserves Redo");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await ink([400,270]), [false], "no extra undo entry for scrolling");
+  await pan(800, 400, -80);
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  const panel = page.locator("main");
+  await panel.evaluate(node => {
+    node.firstChild.style.width = "1200px";
+    node.scrollTop = node.scrollHeight - node.clientHeight - 20;
+    node.style.overscrollBehaviorY = "contain";
+  });
+  await page.keyboard.press("s");
+  await touch("touchStart", [420, 370], [500, 370]);
+  await touch("touchMove", [360, 310], [440, 310]);
+  await touch("touchEnd");
+  await page.waitForTimeout(100);
+  assert.deepEqual(await panel.evaluate(node => [node.scrollLeft, node.scrollTop, scrollY]),
+    [60, 720, 0], "two axes scroll within a contained panel");
+  await panel.evaluate(node => { node.style.overscrollBehaviorY = "auto"; node.scrollTop -= 20; });
+  await pan(380, 360, 60);
+  assert.equal(await page.evaluate(() => scrollY), 40, "only the remaining motion scrolls the parent");
+  await panel.evaluate(node => {
+    node.firstChild.style.width = "";
+    node.style.overscrollBehaviorY = "";
+    node.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  });
+  await page.waitForTimeout(100);
+  await page.keyboard.press("c");
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await cdp.detach();
+  console.log("PASS one-finger ink, two-finger panel and page scrolling, anchors, erase rollback and undo/redo");
+}
+
 // Runs on the isolated offline fixture in video-smoke.mjs --local.
 export async function checkPenHover(page, inspect) {
   const cdp = await page.context().newCDPSession(page);
