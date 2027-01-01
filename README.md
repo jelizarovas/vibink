@@ -6,13 +6,13 @@ Vibink is a standalone Chrome extension and local MCP bridge that gives a Codex 
 
 Vibink is local-first. It does not add voice to a website, and it is not embedded inside LotPro.
 
-**Vibink 2.4.0 is available as a [GitHub release](https://github.com/jelizarovas/vibink/releases/tag/v2.4.0).** [Download the extension ZIP](https://github.com/jelizarovas/vibink/releases/download/v2.4.0/vibink-2.4.0.zip) and see the release page for its SHA-256 checksum and changes. Distribution is an unpacked Chrome extension; this is not a Chrome Web Store release.
+**[Download Vibink 2.4.15 for Chrome](https://github.com/jelizarovas/vibink/releases/download/v2.4.15/vibink-2.4.15.zip)** · [Installation guide](https://jelizarovas.github.io/vibink/) · [Release notes](https://github.com/jelizarovas/vibink/releases/tag/v2.4.15) · [SHA-256 checksum](https://github.com/jelizarovas/vibink/releases/download/v2.4.15/vibink-2.4.15.zip.sha256)
 
 ## Use Vibink without a bridge
 
 On a regular web page, click Vibink and choose **Open local toolbar**. Use the drawing and selection tools, save or copy a selected area, record an area and choose **Save GIF**, or hold **Record** for a longer tab review. The Local label means the toolbar is not sharing with an agent. Opening it leaves saved pairings alone.
 
-Reopen the local toolbar after a page reload. Starting a shared toolbar clears local marks. To keep a copy, download the selected area first. A screen recording continues in its own window until you stop it.
+Reopen the local toolbar after a page reload. Starting a shared toolbar clears local marks. To keep a copy, download the selected area first. Hiding the toolbar leaves recording running. Use the toolbar or Gallery to pause or stop.
 
 ## Install or update
 
@@ -222,11 +222,11 @@ GIFs loop indefinitely, fit within **384 × 216**, and record approximately **8 
 
 Vibink records selected visual evidence, not a full DOM, console or network history. The separate Errors opt-in captures bounded, sanitized page/resource errors and unhandled rejections; it does not collect general console logs or network request bodies. Images cannot be reliably redacted, so inspect the page before sharing. See [the full walkthrough guide](docs/walkthrough.md) for limits, storage and recovery.
 
-## Inline copy suggestions in 2.4.0
+## Inline copy suggestions
 
 Highlight page text or select a text element, then click Suggest. Your agent offers alternatives above and below the selected text, with fading and a sliding transition. Scroll or use Up/Down to see each replacement in the page's real layout. Click the selected text or press Enter to choose it; Escape cancels. Choosing restores the original while the agent updates the source. See [copy suggestions](docs/copy-preview.md) for controls and limits.
 
-Update both the extension and local bridge to 2.4.0, then start a new chat or restart that chat's MCP connection to load `vibink_suggest_copy`. Existing bridge processes are not updated by reloading the extension.
+Update both the extension and local bridge to the same release, then start a new chat or restart that chat's MCP connection to load `vibink_suggest_copy`. Existing bridge processes are not updated by reloading the extension.
 
 ## Drawing and toolbar controls
 

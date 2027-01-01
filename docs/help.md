@@ -4,6 +4,10 @@
 
 The [setup guide](setup.md) covers bridge registration, extension IDs, pairing, updates and using another device. Its PowerShell registration script configures Codex. Other MCP clients use their own configuration.
 
+## Draw and record locally
+
+Choose **Open local toolbar** to annotate without pairing. Draw with one finger, scroll with two, or pinch to zoom. Hold **R** to record the tab and press **R** again to pause or resume. See [screen reviews](narrated-reviews.md) for camera and microphone settings, Gallery playback and recovery.
+
 ## Collect issues and record a GIF
 
 The [walkthrough guide](walkthrough.md) explains sharing, saving an issue before clearing marks, recording a selected area, and finding saved evidence. It also covers recording limits and connection recovery.
