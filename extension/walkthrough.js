@@ -4,11 +4,7 @@
     let session = null, recording = false, gif = null, busy = false, lastCommand = null, pointer = null;
     let startPromise = null, heartbeat = null, keyDown = null, lastPointerAt = 0, invalidation = 0;
     let recordingArea = null;
-    const button = (label, title) => {
-      const element = document.createElement("button"); element.type = "button"; element.className = "vb-action";
-      element.textContent = label; element.title = title; element.setAttribute("aria-label", title); return element;
-    };
-    const recordButton = button("Record area", "Record selected area as a looping GIF (tap ~ to toggle; hold ~ then release to stop)"); recordButton.dataset.action = "record-area";
+    const recordButton = toolbar.querySelector("[data-video=start]");
     const shortcutPreference = "vibink.recordingShortcut";
     let shortcutEnabled = false, preferenceRevision = 0;
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -22,16 +18,19 @@
       if (loadedRevision === preferenceRevision) shortcutEnabled = stored[shortcutPreference] !== false;
     }).catch(() => {});
     const status = document.createElement("p"); status.className = "vb-panel-note"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-    const controls = toolbar.querySelector(".vb-walkthrough-controls");
-    controls.append(recordButton); toolbar.append(status);
+    toolbar.append(status);
     function refresh() {
       const save = state.localOnly && gif && !recording;
-      recordButton.innerHTML = iconSvg(recording ? "stopRecording" : gif ? "recordingReady" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : save ? "Save GIF" : gif ? "GIF ready" : "Record area"}</span>`;
+      recordButton.querySelector(".vb-record-icon").innerHTML = recording || gif
+        ? iconSvg(recording ? "stopRecording" : "recordingReady")
+        : '<svg class="vb-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>';
+      recordButton.dataset.label = recording ? "Stop" : save ? "Save GIF" : gif ? "GIF ready" : "Record";
+      if (!recordButton.disabled) recordButton.querySelector(".vb-control-label").textContent = recordButton.dataset.label;
       recordButton.setAttribute("aria-pressed", String(recording));
       recordButton.dataset.ready = String(Boolean(gif) && !recording);
       const recordLabel = save ? "Download recording as GIF" : recording ? "Stop GIF recording" : gif ? "Replace selected-area GIF" : "Record selected area as a looping GIF";
-      recordButton.setAttribute("aria-label", recordLabel);
-      recordButton.title = `${recordLabel} (tap ~ to toggle; hold ~ then release to stop)`;
+      recordButton.title = recording ? recordLabel : recordLabel + " · Hold to record this tab · Shift-hold to choose a screen";
+      recordButton.setAttribute("aria-label", recordButton.title);
       const areaRecord = areaActions.querySelector("[data-area-action='record']");
       areaRecord.innerHTML = iconSvg(recording ? "stopRecording" : "recordArea") + `<span class="vb-control-label">${recording ? "Stop" : save ? "Save GIF" : "Record"}</span>`;
       areaRecord.setAttribute("aria-pressed", String(recording));
@@ -60,7 +59,7 @@
     async function startRecording() {
       if (!session && !state.localOnly) { showToast("Reconnect and reopen the toolbar before recording an area."); return; }
       // Selecting the recording control always activates its area-selection or interaction tool.
-      if (!state.areaSelection?.rect) { selectTool("select"); showToast("Record area selected: drag an area with Select, then tap or hold ~ again. No whole-page recording was started."); return; }
+      if (!state.areaSelection?.rect) { selectTool("select"); showToast("Drag an area, then tap Record or press R."); return; }
       selectTool("hand");
       if (recording) return;
       recording = true; gif = null; refresh();
@@ -103,7 +102,6 @@
       }
       return recording ? stopRecording() : startRecording();
     }
-    recordButton.addEventListener("click", (event) => { if (event.isTrusted) void toggleRecording(); });
     async function startSharing() {
       if (!state.enabled || !state.activationEpoch || session) return;
       const startedSession = globalThis.__VIBINK_COMPAT__.randomUuid();
@@ -180,6 +178,7 @@
       summary: () => (session || state.localOnly) ? { id: session, recording, hasRecording: Boolean(gif) } : null,
       handleCommand,
       toggleRecording,
+      shortcuts: () => shortcutEnabled,
       start: startSharing,
       invalidate() { if (!recording && !gif && !startPromise && !busy) return; if (recording || gif) showToast(state.localOnly ? "Page changed. Save the GIF before scrolling or navigating." : "Page context changed. The unsaved GIF was discarded; record the issue before navigating."); void cancelRecording(); },
       stop() { session = null; void cancelRecording(); refresh(); },

@@ -97,6 +97,23 @@ try {
     return inside;
   };
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function phase(expected) {
+    for (let i = 0; i < 120; i++) {
+      if (await inspect(".vb-video","data-phase") === expected) return;
+      await wait(100);
+    }
+    assert.fail("Expected " + expected + ", got " + await inspect(".vb-video","data-phase") + " " + await inspect(".vb-toast","text") + " " + errors);
+  }
+  async function holdRecord(chooseScreen = false) {
+    const button = await inspect("[data-video=start]");
+    if (chooseScreen) await page.keyboard.down("Shift");
+    await page.mouse.move(button.x + 20, button.y + 26);
+    await page.mouse.down();
+    await wait(650);
+    await page.mouse.up();
+    if (chooseScreen) await page.keyboard.up("Shift");
+    await phase("Recording");
+  }
   async function checkInk() {
     if (local) await checkStraightInk(page, inspect);
     for (const [key, tool] of Object.entries({
@@ -145,12 +162,21 @@ try {
     assert.deepEqual(await ink(), [0,255,0]);
     console.log("PASS keyboard, scroll anchoring, eraser undo and hold cancellation");
     if (local) {
-      await page.keyboard.press("v");
+      await page.keyboard.down("r");
+      await page.keyboard.press("Escape");
+      await wait(600);
+      await page.keyboard.up("r");
+      assert.equal(await inspect(".vb-video","data-phase"), "Closed");
+      assert.equal(await inspect("[data-tool=select]","aria-pressed"), "false");
+      await click("start");
+      assert.equal(await inspect("[data-tool=select]","aria-pressed"), "true");
+      await page.keyboard.press("c");
+      await page.keyboard.press("r");
+      assert.equal(await inspect("[data-tool=select]","aria-pressed"), "true");
       await page.mouse.move(280, 280);
       await page.mouse.down();
       await page.mouse.move(520, 370, {steps: 8});
       await page.mouse.up();
-      await click("settings");
       const gifButton = await inspect('[data-action="record-area"]');
       await page.mouse.click(gifButton.x+10, gifButton.y+10);
       await wait(1800);
@@ -166,18 +192,39 @@ try {
       assert.match(download.suggestedFilename(), /\.gif$/);
       await download.saveAs(join(dir, "area.gif"));
       console.log("PASS unpaired GIF capture and download");
+      await page.keyboard.down("r");
+      await wait(650);
+      await page.keyboard.up("r");
+      await phase("Recording");
+      await page.keyboard.press("r");
+      await phase("Paused");
+      await page.keyboard.press("r");
+      await phase("Recording");
+      await wait(1300);
+      await click("stop");
+      await phase("Closed");
+      await holdRecord();
+      await wait(1300);
+      await click("stop");
+      await phase("Closed");
+      const opening = browser.waitForEvent("page", { timeout: 6000 });
+      await click("open");
+      const saved = await opening;
+      await saved.waitForURL(url);
+      await saved.locator("#download[href]").waitFor({ timeout: 8000 });
+      assert.equal(await saved.locator("#list button").count(), 2);
+      await saved.waitForFunction(() => {
+        const player = document.querySelector("#player");
+        return player?.videoWidth > 0 && Number.isFinite(player.duration) && player.duration > 0;
+      }, null, { timeout: 6000 });
+      await saved.close();
+      await page.bringToFront();
+      console.log("PASS active tab recording from hold-R and held Record");
       await checkArrowAnchors(page, inspect);
       await checkPenHover(page, inspect);
     }
   }
   async function checkVideo() {
-    async function phase(expected) {
-      for (let i = 0; i < 120; i++) {
-        if (await inspect(".vb-video","data-phase") === expected) return;
-        await wait(100);
-      }
-      assert.fail("Expected " + expected + ", got " + await inspect(".vb-video","data-phase") + " " + await inspect(".vb-toast","text") + " " + errors);
-    }
     const pages = browser.pages().length;
     const size = await inspect(".vb-toolbar");
     await page.screenshot({path:join(dir,"idle.png")});
@@ -186,8 +233,7 @@ try {
     await click("mic");
     await click("cam");
     assert.equal(await inspect("[data-video=cam]", "aria-pressed"), "true");
-    await click("start");
-    await phase("Recording");
+    await holdRecord(true);
     for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
     await wait(2200);
     assert.equal(browser.pages().length, pages);
@@ -213,7 +259,9 @@ try {
     await page.evaluate(() => document.body.append(document.createElement("input")));
     await page.locator("input").focus();
     await page.keyboard.press("]");
-    assert.equal(await page.locator("input").inputValue(), "]");
+    await page.keyboard.press("r");
+    assert.equal(await page.locator("input").inputValue(), "]r");
+    assert.equal(await inspect(".vb-video","data-phase"), "Recording");
     assert.deepEqual(await bubble(), initial);
     await page.locator("input").evaluate(el => el.remove());
     assert.equal((await inspect(".vb-toolbar")).height, size.height);
@@ -296,8 +344,13 @@ try {
     console.log("PASS camera drag, resize, reset, editable input, and decoded recording position");
     await gallery.close();
     await page.bringToFront();
-    await click("start");
-    await phase("Recording");
+    await click("settings");
+    for (const device of ["cam","mic"]) assert.equal(await inspect("[data-video="+device+"]","aria-pressed"), "false");
+    await click("cam");
+    await holdRecord(true);
+    for (let n = 0; n < 60 && !await inspect(".vb-camera-preview","width"); n++) await wait(100);
+    assert.deepEqual(await bubble(), corner);
+    console.log("PASS remembered camera position and size with devices initially off");
     const liveTab = browser.waitForEvent("page", {timeout:6000});
     await click("open");
     const controls = await liveTab;

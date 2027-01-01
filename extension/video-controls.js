@@ -1,9 +1,11 @@
 (() => {
-  function create({ toolbar, state, send, showToast }) {
+  function create({ toolbar, state, send, showToast, toggleArea, shortcuts }) {
     const bar = document.createElement("div");
     bar.className = "vb-video";
     bar.innerHTML = `
-      <button type="button" data-video="start" title="Record a screen, window or tab"><i></i><span class="vb-control-label">Record</span></button>
+      <button type="button" class="vb-action" data-video="start" data-action="record-area" aria-keyshortcuts="R">
+        <span class="vb-key" aria-hidden="true">R</span><span class="vb-record-icon"></span><span class="vb-control-label">Record</span>
+      </button>
       <div class="vb-transport" hidden>
         <button type="button" data-video="pause" aria-label="Pause"><i></i></button>
         <button type="button" data-video="stop" title="Stop and save" aria-label="Stop"><i></i></button>
@@ -12,7 +14,6 @@
       <div class="vb-devices" hidden>
         <button type="button" data-video="mic" aria-pressed="false">Mic</button>
         <button type="button" data-video="cam" aria-pressed="false">Camera</button>
-        <small>Local only. Record with consent.</small>
       </div>`;
     const controls = toolbar.querySelector(".vb-walkthrough-controls");
     controls.append(bar);
@@ -41,8 +42,9 @@
     }
     // Paint locally immediately. Keep at most one message in flight, always
     // forwarding the latest position even if pointerup lands between frames.
-    async function move(next) {
-      position = pending = layout(next);
+    async function move(next, save = true) {
+      position = layout(next);
+      pending = { layout: position, save };
       place();
       if (sending) return;
       sending = true;
@@ -51,7 +53,7 @@
           const value = pending;
           pending = null;
           const result = await command("layout", value);
-          if (!result?.ok && !pending && !camera.hidden) {
+          if ((!result?.ok || !result.moved) && !pending && !camera.hidden) {
             showToast("Could not update the recorded camera position.");
           }
         }
@@ -77,7 +79,7 @@
         x: drag.position.x + (event.clientX - drag.x) / Math.max(1, drag.travelX),
         y: drag.position.y + (event.clientY - drag.y) / Math.max(1, drag.travelY),
         size: position.size,
-      });
+      }, event.type === "pointerup");
       if (event.type === "pointerup") release();
     }
     camera.addEventListener("pointermove", dragTo);
@@ -88,6 +90,19 @@
     }
     window.addEventListener("blur", release);
     function shortcut(event) {
+      if (event.key === "Escape" && (hold || !menu.hidden)) {
+        cancelHold();
+        settings(false);
+        return true;
+      }
+      if (event.key.toLowerCase() === "r" && shortcuts() && !event.defaultPrevented
+          && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        if (!event.repeat) {
+          if (phase === "Recording" || phase === "Paused") void request("pause");
+          else beginHold("key");
+        }
+        return true;
+      }
       if (camera.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
       if (!["[", "]", "0"].includes(event.key)) return false;
       release();
@@ -126,7 +141,8 @@
       bar.dataset.phase = phase;
       bar.querySelector(".vb-transport").hidden = !live;
       button("start").hidden = live;
-      button("start").querySelector("span").textContent = phase === "Closed" ? "Record" : phase;
+      const label = button("start").querySelector(".vb-control-label");
+      label.textContent = phase === "Closed" ? button("start").dataset.label || "Record" : phase;
       button("settings").querySelector("span").textContent = live ? result.time : "";
       button("start").disabled = phase !== "Closed";
       button("pause").setAttribute("aria-label", phase === "Paused" ? "Resume" : "Pause");
@@ -155,22 +171,23 @@
       warning = result.warning;
     }
     function hide() {
+      cancelHold();
       clearTimeout(timer);
       revision++;
       settings(false);
       chosen.mic = chosen.cam = false;
       render({ phase: "Closed" });
     }
-    const command = (action, layout) => send({ type: "VIBINK_VIDEO", action, layout, ...chosen,
+    const command = (action, options) => send({ type: "VIBINK_VIDEO", action, ...options, ...chosen,
       pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch });
-    async function request(action = "status") {
+    async function request(action = "status", options) {
       clearTimeout(timer);
       const n = ++revision;
       if (action === "start") {
         settings(false);
         render({ phase: "Starting" });
       }
-      const result = await command(action);
+      const result = await command(action, options);
       if (revision !== n || !state.enabled) return;
       if (!result?.ok) {
         if (action !== "status") showToast(result?.error || "Recorder unavailable.");
@@ -182,9 +199,67 @@
       render(result);
       if (result.phase !== "Closed") timer = setTimeout(request, result.cam ? 125 : 400);
     }
+    const record = button("start");
+    let hold = null;
+    function cancelHold() {
+      if (!hold) return;
+      const { timer, source } = hold;
+      hold = null;
+      clearTimeout(timer);
+      delete record.dataset.holding;
+      if (typeof source === "number" && record.hasPointerCapture(source)) record.releasePointerCapture(source);
+    }
+    function beginHold(source, chooseScreen = false) {
+      if (hold || !state.enabled || phase !== "Closed") return;
+      settings(false);
+      // While a GIF is recording, this cell only stops that GIF.
+      const stopOnly = record.getAttribute("aria-pressed") === "true";
+      hold = { source };
+      if (stopOnly) return;
+      record.dataset.holding = "true";
+      hold.timer = setTimeout(() => {
+        cancelHold();
+        if (!state.enabled || phase !== "Closed" || document.hidden || record.getAttribute("aria-pressed") === "true") return;
+        void request("start", { chooseScreen });
+      }, 500);
+    }
+    function tap(source) {
+      if (!hold || source !== hold.source) return;
+      cancelHold();
+      if (phase === "Closed" && state.enabled) void toggleArea();
+    }
+    record.addEventListener("pointerdown", event => {
+      if (!event.isTrusted || event.button !== 0 || !event.isPrimary || hold) return;
+      record.setPointerCapture(event.pointerId);
+      beginHold(event.pointerId, event.shiftKey);
+    });
+    record.addEventListener("pointermove", event => {
+      if (!hold || event.pointerId !== hold.source) return;
+      const rect = record.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) cancelHold();
+    });
+    record.addEventListener("pointerup", event => { if (event.isTrusted) tap(event.pointerId); });
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      record.addEventListener(type, event => { if (event.pointerId === hold?.source) cancelHold(); });
+    }
+    window.addEventListener("keyup", event => {
+      if (event.isTrusted && event.key.toLowerCase() === "r" && hold?.source === "key") {
+        event.preventDefault();
+        event.stopPropagation();
+        tap("key");
+      }
+    }, true);
+    window.addEventListener("blur", cancelHold);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) cancelHold(); });
     bar.addEventListener("click", event => {
       const action = event.target.closest("button")?.dataset.video;
       if (!action || !event.isTrusted || !state.enabled) return;
+      if (action === "start") {
+        // Keyboard and assistive activation have no pointerup.
+        if (event.detail === 0 && phase === "Closed" && !hold) void toggleArea();
+        return;
+      }
       if (action === "settings") return settings(bar.querySelector(".vb-devices").hidden);
       if (phase === "Closed" && (action === "mic" || action === "cam")) {
         chosen[action] = !chosen[action];
@@ -202,15 +277,7 @@
       hide();
       if (state.enabled) showToast(notice);
     }
-    function refresh() {
-      const area = toolbar.querySelector("[data-action=record-area]");
-      if (area) {
-        if (state.localOnly) menu.insertBefore(area, menu.querySelector("small"));
-        else controls.insertBefore(area, bar);
-      }
-      return request();
-    }
-    return { refresh, hide, done, shortcut, dragging: id => drag?.id === id };
+    return { refresh: request, cancelHold, hide, done, shortcut, dragging: id => drag?.id === id };
   }
   globalThis.__VIBINK_VIDEO__ = { create };
 })();
