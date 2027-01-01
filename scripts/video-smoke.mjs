@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { startBridge } from "./smoke-bridge.mjs";
-import { checkPenHover } from "./pen-browser-checks.mjs";
+import { checkPenHover, checkTouchScroll } from "./pen-browser-checks.mjs";
 import { checkArrowAnchors } from "./arrow-browser-checks.mjs";
 import { checkStraightInk } from "./straight-ink-browser-checks.mjs";
 import { once } from "node:events";
@@ -143,6 +143,7 @@ try {
     await phase("Recording");
   }
   async function checkInk() {
+    if (local) await checkTouchScroll(page, inspect);
     if (local) await checkStraightInk(page, inspect);
     for (const [key, tool] of Object.entries({
       a: "pen", s: "highlighter", d: "eraser", f: "ruler", g: "text",
