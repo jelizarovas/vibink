@@ -34,8 +34,15 @@
     toolbar.getRootNode().append(camera);
     const button = name => bar.querySelector('[data-video="' + name + '"]');
     const chosen = { mic: false, cam: false };
+    const preferences = { mic: "vibink.video.mic", cam: "vibink.video.cam" };
+    function remember(kind, enabled) {
+      chosen[kind] = enabled;
+      void chrome.storage.local.set({ [preferences[kind]]: enabled }).catch(() => {
+        showToast("Could not save device settings.");
+      });
+    }
     const { box, layout } = globalThis.__VIBINK_CAMERA__;
-    let position = layout(), drag = null, pending = null, sending = false;
+    let position = layout(), drag = null, pending = null, sending = false, captureTab = true;
     function place() {
       const { left, top, diameter } = box(position, innerWidth, innerHeight);
       Object.assign(camera.style, { left: left + "px", top: top + "px", width: diameter + "px" });
@@ -44,8 +51,9 @@
     // forwarding the latest position even if pointerup lands between frames.
     async function move(next, save = true) {
       position = layout(next);
-      pending = { layout: position, save };
       place();
+      if (captureTab && !save) return;
+      pending = { layout: position, save };
       if (sending) return;
       sending = true;
       try {
@@ -135,8 +143,47 @@
       release();
       if (!camera.hidden) place();
     });
+    let previewPort, previewTimer;
+    function endPreview() {
+      clearTimeout(previewTimer);
+      previewPort?.disconnect();
+      previewPort = null;
+      release();
+      pending = null;
+      camera.hidden = true;
+      camera.removeAttribute("src");
+    }
+    function preview(result) {
+      if (!result.preview) {
+        if (previewPort || !camera.hidden) endPreview();
+        return;
+      }
+      if (previewPort) return;
+      position = layout(result.layout);
+      place();
+      // Pull one small frame at a time. Never queue images behind a slow
+      // decoder or re-render toolbar controls for each camera frame.
+      const port = previewPort = chrome.runtime.connect({ name: "vibink-camera" });
+      const pull = () => {
+        if (previewPort === port) port.postMessage("frame");
+      };
+      port.onMessage.addListener(frame => {
+        if (previewPort !== port) return;
+        if (frame) {
+          camera.src = frame;
+          camera.hidden = false;
+        }
+        previewTimer = setTimeout(pull, 80);
+      });
+      port.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        if (previewPort === port) endPreview();
+      });
+      pull();
+    }
     function render(result) {
       phase = result.phase;
+      captureTab = result.captureTab !== false;
       const live = phase === "Recording" || phase === "Paused";
       bar.dataset.phase = phase;
       bar.querySelector(".vb-transport").hidden = !live;
@@ -154,19 +201,10 @@
         el.setAttribute("aria-pressed", String(!!enabled));
         el.dataset.value = enabled ? "On" : "Off";
       }
-      if (live && result.cam && result.frame) {
-        if (camera.hidden) {
-          position = layout(result.layout);
-          place();
-        }
-        camera.src = result.frame;
-        camera.hidden = false;
-      } else if (!live || !result.cam) {
-        release();
-        pending = null;
-        camera.hidden = true;
-        camera.removeAttribute("src");
-      }
+      const devices = live ? result : chosen;
+      button("settings").title = "Mic " + (devices.mic ? "on" : "off") + " · Camera " + (devices.cam ? "on" : "off");
+      button("settings").dataset.enabled = String(devices.cam || devices.mic);
+      preview(result);
       if (result.warning && result.warning !== warning) showToast(result.warning, 5000);
       warning = result.warning;
     }
@@ -175,10 +213,10 @@
       clearTimeout(timer);
       revision++;
       settings(false);
-      chosen.mic = chosen.cam = false;
       render({ phase: "Closed" });
     }
     const command = (action, options) => send({ type: "VIBINK_VIDEO", action, ...options, ...chosen,
+      ...(action === "start" ? { width: innerWidth, height: innerHeight } : {}),
       pageInstanceId: state.pageInstanceId, activationEpoch: state.activationEpoch });
     async function request(action = "status", options) {
       clearTimeout(timer);
@@ -187,7 +225,11 @@
         settings(false);
         render({ phase: "Starting" });
       }
+      if (action === "pause" && phase === "Paused" && !captureTab) endPreview();
       const result = await command(action, options);
+      if ((action === "mic" || action === "cam") && result?.ok && !result.warning && typeof result[action] === "boolean") {
+        remember(action, result[action]);
+      }
       if (revision !== n || !state.enabled) return;
       if (!result?.ok) {
         if (action !== "status") showToast(result?.error || "Recorder unavailable.");
@@ -197,7 +239,7 @@
       }
       if (result.phase === "Closed" && phase !== "Closed") hide();
       render(result);
-      if (result.phase !== "Closed") timer = setTimeout(request, result.cam ? 125 : 400);
+      if (result.phase !== "Closed") timer = setTimeout(request, result.phase === "Starting" ? 120 : 600);
     }
     const record = button("start");
     let hold = null;
@@ -262,7 +304,7 @@
       }
       if (action === "settings") return settings(bar.querySelector(".vb-devices").hidden);
       if (phase === "Closed" && (action === "mic" || action === "cam")) {
-        chosen[action] = !chosen[action];
+        remember(action, !chosen[action]);
         render({ phase });
         return;
       }
@@ -277,7 +319,23 @@
       hide();
       if (state.enabled) showToast(notice);
     }
-    return { refresh: request, cancelHold, hide, done, shortcut, dragging: id => drag?.id === id };
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      for (const [kind, key] of Object.entries(preferences)) {
+        if (!Object.hasOwn(changes, key)) continue;
+        chosen[kind] = changes[key].newValue === true;
+        if (phase === "Closed" && state.enabled) render({ phase });
+      }
+    });
+    async function refresh() {
+      const n = revision;
+      const values = await chrome.storage.local.get(Object.values(preferences)).catch(() => ({}));
+      if (!state.enabled || n !== revision) return;
+      for (const [kind, key] of Object.entries(preferences)) chosen[kind] = values[key] === true;
+      if (phase === "Closed") render({ phase });
+      return request();
+    }
+    return { refresh, cancelHold, hide, done, shortcut, dragging: id => drag?.id === id };
   }
   globalThis.__VIBINK_VIDEO__ = { create };
 })();

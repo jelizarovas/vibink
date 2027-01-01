@@ -2,12 +2,14 @@ import "./camera-layout.js";
 
 // Drive composition from actual media frames. requestAnimationFrame is suspended
 // in background windows, and a static screen may emit no frames while talking.
-export function createMixer(display, onFailure) {
+export function createMixer(display, onFailure, { captureTab = false } = {}) {
   const screen = display.getVideoTracks()[0];
-  const output = new MediaStreamTrackGenerator({ kind: "video" });
-  const writer = output.writable.getWriter();
-  const canvas = new OffscreenCanvas(2, 2);
-  const ctx = canvas.getContext("2d", { alpha: false });
+  // The captured tab already contains the draggable camera. Give its native
+  // video track to MediaRecorder directly. Only the picker needs a compositor.
+  const output = captureTab ? screen : new MediaStreamTrackGenerator({ kind: "video" });
+  const writer = captureTab ? null : output.writable.getWriter();
+  const canvas = captureTab ? null : new OffscreenCanvas(2, 2);
+  const ctx = canvas?.getContext("2d", { alpha: false });
   const audio = new AudioContext();
   const destination = audio.createMediaStreamDestination();
   // Keep a stable audio track even when the mic is disconnected mid-session.
@@ -16,25 +18,28 @@ export function createMixer(display, onFailure) {
   silence.connect(destination);
   silence.start();
   const stream = new MediaStream([output, ...destination.stream.getAudioTracks()]);
-  let stopped = false, busy = false, last = -Infinity;
+  let stopped = false, paused = false, busy = false, last = -Infinity;
   let background, portrait, mic, cam, source;
   const { layout, box } = globalThis.__VIBINK_CAMERA__;
   let position = layout();
-  const thumbnail = new OffscreenCanvas(192, 192);
+  let thumbnail, lastPreview;
   async function preview() {
     const frame = portrait;
-    if (!frame || stopped) return;
+    if (!frame || stopped || lastPreview === frame.timestamp) return;
+    lastPreview = frame.timestamp;
+    thumbnail ||= new OffscreenCanvas(256, 256);
     const w = frame.displayWidth, h = frame.displayHeight, d = Math.min(w, h);
-    thumbnail.getContext("2d").drawImage(frame, (w - d) / 2, (h - d) / 2, d, d, 0, 0, 192, 192);
-    const image = await thumbnail.convertToBlob({ type: "image/jpeg", quality: .72 });
+    thumbnail.getContext("2d").drawImage(frame, (w - d) / 2, (h - d) / 2, d, d, 0, 0, 256, 256);
+    const image = await thumbnail.convertToBlob({ type: "image/jpeg", quality: .78 });
     if (!cam || stopped || image.size > 65536) return;
     const bytes = new Uint8Array(await image.arrayBuffer());
     return "data:image/jpeg;base64," + btoa(String.fromCharCode(...bytes));
   }
 
   function paint() {
+    if (!writer || paused || stopped || busy || !background) return;
     const now = performance.now();
-    if (stopped || busy || !background || now - last < 30) return;
+    if (now - last < 40) return;
     const w = background.displayWidth, h = background.displayHeight;
     if (canvas.width === 2) {
       const scale = Math.min(1, 1920 / w, 1080 / h);
@@ -43,8 +48,10 @@ export function createMixer(display, onFailure) {
     }
     const width = canvas.width, height = canvas.height;
     const fit = Math.min(width / w, height / h);
-    ctx.fillStyle = "#100d15";
-    ctx.fillRect(0, 0, width, height);
+    if (w * height !== h * width) {
+      ctx.fillStyle = "#100d15";
+      ctx.fillRect(0, 0, width, height);
+    }
     ctx.drawImage(background, (width - w * fit) / 2, (height - h * fit) / 2, w * fit, h * fit);
     if (portrait) {
       const { left: x, top: y, diameter: d } = box(position, width, height);
@@ -76,7 +83,7 @@ export function createMixer(display, onFailure) {
         if (stopped || (inset && cam !== track)) { value.close(); break; }
         if (inset) { portrait?.close(); portrait = value; }
         else { background?.close(); background = value; }
-        paint();
+        if (!captureTab) paint();
       }
     } catch { if (!stopped && (!inset || cam === track)) onFailure(); }
     finally { reader.releaseLock(); }
@@ -88,14 +95,14 @@ export function createMixer(display, onFailure) {
       mic?.stop(); mic = null;
     } else {
       cam?.stop(); cam = null;
-      portrait?.close(); portrait = null;
+      portrait?.close(); portrait = null; lastPreview = undefined;
       if (!stopped) paint();
     }
   }
   async function toggle(kind) {
     if (kind === "mic" ? mic : cam) return release(kind);
     const constraints = kind === "mic" ? { audio: true }
-      : { video: { width: 480, height: 360, frameRate: 20 } };
+      : { video: { width: 480, height: 360, frameRate: captureTab ? 12 : 20 } };
     const device = await navigator.mediaDevices.getUserMedia(constraints);
     const [track] = device.getTracks();
     if (stopped) { track.stop(); return; }
@@ -109,11 +116,12 @@ export function createMixer(display, onFailure) {
       void consume(cam, true);
     }
   }
-  void consume(screen, false);
+  if (!captureTab) void consume(screen, false);
   // Periodic keyframe opportunities for a still screen, or a dropped last frame.
-  const tick = setInterval(paint, 500);
+  const tick = captureTab ? null : setInterval(paint, 500);
   return {
     stream, toggle, preview, resume: () => audio.resume(),
+    setPaused(value) { paused = value; },
     cameraPosition: () => position,
     moveCamera(next) {
       position = layout(next);
@@ -126,7 +134,7 @@ export function createMixer(display, onFailure) {
       release("mic"); release("cam");
       background?.close();
       display.getTracks().forEach(track => track.stop());
-      stream.getTracks().forEach(track => track.stop());
+      stream.getTracks().forEach(track => { if (track !== screen) track.stop(); });
       void audio.close();
     },
   };
