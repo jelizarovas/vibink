@@ -5,6 +5,8 @@ let root, active, selected, url, worker, timer;
 function release() {
   worker?.terminate();
   worker = null;
+  player.hidden = true;
+  player.onerror = player.onloadedmetadata = null;
   player.pause();
   player.removeAttribute("src");
   player.load();
@@ -18,19 +20,38 @@ function select(file, button) {
   selected = file.name;
   $("title").textContent = button.firstChild.textContent;
   for (const other of $("list").children) other.setAttribute("aria-current", String(other === button));
-  const play = blob => {
+  const play = prepared => {
     worker?.terminate();
     worker = null;
-    url = URL.createObjectURL(blob);
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(prepared || file.slice(0, file.size, "video/webm"));
+    player.onloadedmetadata = () => {
+      if (player.currentSrc !== url || !player.readyState) return;
+      player.hidden = false;
+      $("notice").textContent = "";
+    };
+    player.onerror = () => {
+      if (player.currentSrc !== url || !player.error) return;
+      player.hidden = true;
+      if (prepared) {
+        $("notice").textContent = "Opening original recording…";
+        play(null);
+      } else {
+        $("notice").textContent = "Playback unavailable. You can still download the original.";
+      }
+    };
     player.src = url;
     $("download").href = url;
     $("download").download = file.name;
-    $("notice").textContent = "";
   };
   $("notice").textContent = "Preparing playback…";
   worker = new Worker("video-disk.js", { type: "module" });
-  worker.onmessage = event => play(event.data.playback);
-  worker.onerror = () => play(file);
+  worker.onmessage = event => {
+    if (event.target === worker) play(event.data.playback);
+  };
+  worker.onerror = event => {
+    if (event.target === worker) play(null);
+  };
   worker.postMessage({ playback: file });
 }
 
@@ -87,7 +108,6 @@ $("delete").onclick = async () => {
   try { await root.removeEntry(selected); await list(); }
   catch { $("notice").textContent = "Could not delete this recording."; }
 };
-player.onerror = () => { $("notice").textContent = "Playback unavailable. Try downloading the recording."; };
 for (const button of document.querySelectorAll("[data-device]")) {
   button.onclick = async event => {
     if (!event.isTrusted) return;

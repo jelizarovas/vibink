@@ -66,7 +66,7 @@ function seekHead(info, tracks, cues) {
 
 // Reads only bounded windows, skips frame payloads, and indexes actual video
 // keyframes. Timestamps come from the file so paused time is not added twice.
-export function webmIndex(length, read, elapsed = 0) {
+export function webmIndex(length, read, elapsed = 0, { recover = false } = {}) {
   const first = read(0, Math.min(length, 65536));
   const seg = segment(first);
   let info = header(first, seg.data);
@@ -97,22 +97,34 @@ export function webmIndex(length, read, elapsed = 0) {
   if (!video || !scale) throw new Error("Missing video track");
   const shift = reserved ? 0 : RESERVED;
   let base = 0, bytes = first, cluster, clusterData, time = 0, lastTime = 0;
+  let mediaEnd = length, lastComplete = 0;
   const cues = [];
   for (let p = tracks.end; p < length;) {
     if (p + 32 > base + bytes.length) {
       base = p;
       bytes = read(p, Math.min(length - p, 256 * 1024));
     }
-    const block = header(bytes, p - base);
+    let block;
+    try {
+      block = header(bytes, p - base);
+      if (block.id !== CLUSTER && base + block.end > length) throw new Error("Interrupted WebM block");
+    } catch (error) {
+      // A flushed MediaRecorder chunk can end in the middle of a block.
+      // Trim only the playback view, never the writer or the original File.
+      if (!recover || !cues.length || !lastComplete) throw error;
+      mediaEnd = lastComplete;
+      break;
+    }
     if (block.id === CLUSTER) {
       cluster = p + shift - seg.data;
       clusterData = p = base + block.data;
       continue;
     }
-    if (base + block.end > length) throw new Error("Interrupted WebM block");
     if (block.id === 0xe7) time = number(bytes, block.data, block.end - block.data);
     if (block.id === 0xa3 && clusterData !== undefined) {
       const track = vint(bytes, block.data), at = block.data + track.len;
+      if (at + 3 >= block.end) throw new Error("Invalid WebM block");
+      lastComplete = base + block.end;
       const stamp = time + new DataView(bytes.buffer, bytes.byteOffset + at, 2).getInt16(0);
       lastTime = Math.max(lastTime, stamp);
       if (track.value === video && (bytes[at + 2] & 0x80) && stamp >= 0) {
@@ -130,10 +142,10 @@ export function webmIndex(length, read, elapsed = 0) {
   const metadata = element(INFO, concat(first.subarray(info.data, info.end), element(0x4489, duration)));
   const seekSize = seekHead(0, 0, 0).length;
   const tracksPosition = tracks.start + shift - seg.data;
-  const seek = seekHead(seekSize, tracksPosition, length + shift - seg.data);
+  const seek = seekHead(seekSize, tracksPosition, mediaEnd + shift - seg.data);
   // Chrome emits open-ended clusters, which require an open-ended segment.
   // Duration and the cue table supply the end time and seek positions.
   const prefix = concat(first.subarray(0, seg.data),
     seek, metadata, padding(tracksPosition - seek.length - metadata.length));
-  return { prefix, mediaStart: tracks.start, cueBytes, reserved };
+  return { prefix, mediaStart: tracks.start, mediaEnd, cueBytes, reserved };
 }

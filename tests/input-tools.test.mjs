@@ -104,7 +104,7 @@ test("select pierces same-origin frames and open shadows and publishes test ids"
   assert.match(content, /document\.addEventListener\("scroll", handleCapturedScroll/);
 });
 
-test("pen eraser and toolbar Eraser remove only user annotations while touch passes through", () => {
+test("pen eraser and toolbar Eraser remove only user annotations with palm rejection", () => {
   const eraser = between("function annotationHitByEraser", "function applyStroke");
   const pointer = between("function penBarrelSelectRequested", 'textEditor.addEventListener("keydown"');
 

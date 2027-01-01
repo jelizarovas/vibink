@@ -9,6 +9,7 @@ h1{font-size:26px;letter-spacing:-.6px;margin:0}
 #phase{color:#fda4af;font-variant-numeric:tabular-nums}
 #library{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:24px}
 video{display:block;width:100%;max-height:68vh;aspect-ratio:16/9;background:#050408;border-radius:14px}
+video[hidden]{visibility:hidden}
 footer{margin-top:16px}
 button,a{display:inline-block;cursor:pointer;color:inherit;background:#30273e;font:600 14px/1.4 system-ui;border:none;text-decoration:none;padding:12px 16px;border-radius:10px}
 button:hover,a:hover{filter:brightness(1.25)}

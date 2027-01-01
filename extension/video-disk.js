@@ -22,12 +22,12 @@ if (typeof DedicatedWorkerGlobalScope !== "undefined" && self instanceof Dedicat
         // Older recordings stay untouched. Assemble a seekable view from
         // slices of the local File without loading the whole movie into RAM.
         const original = data.playback;
-        let playback = original;
+        let playback = null;
         try {
           const reader = new FileReaderSync();
           const index = webmIndex(original.size, (at, n) =>
-            new Uint8Array(reader.readAsArrayBuffer(original.slice(at, at + n))));
-          if (index) playback = new Blob([index.prefix, original.slice(index.mediaStart), index.cueBytes], { type: "video/webm" });
+            new Uint8Array(reader.readAsArrayBuffer(original.slice(at, at + n))), 0, { recover: true });
+          if (index) playback = new Blob([index.prefix, original.slice(index.mediaStart, index.mediaEnd), index.cueBytes], { type: "video/webm" });
         } catch { /* An interrupted recording may have only a partial block. */ }
         self.postMessage({ playback });
         return;

@@ -87,6 +87,21 @@ test("unknown or interrupted recordings stay available for raw playback", () => 
   assert.throws(() => indexOf(sample.subarray(0,-1)), /Interrupted/);
 });
 
+test("Gallery rebuilds an interrupted legacy recording through its last complete block", () => {
+  for (const source of [sample, reserveIndex(sample)]) {
+    const complete = indexOf(source);
+    for (const extra of ["a3", "a340", "a3858100", "1f43b675ffe78100a3858100"]) {
+      const bytes = Buffer.concat([source, Buffer.from(extra, "hex")]);
+      const result = webmIndex(bytes.length, (at, n) => bytes.subarray(at, at+n), 0, { recover: true });
+      assert.equal(result.mediaEnd, source.length);
+      assert.deepEqual(result.prefix, complete.prefix);
+      assert.deepEqual(result.cueBytes, complete.cueBytes);
+    }
+  }
+  const noKeyframe = sample.subarray(0, -8);
+  assert.throws(() => webmIndex(noKeyframe.length, () => noKeyframe, 0, { recover: true }));
+});
+
 test("30 minutes of one-second chunks survive short writes and flush individually", () => {
   let count = 0, offset = 0;
   const data = new Uint8Array(1800 * 257);
